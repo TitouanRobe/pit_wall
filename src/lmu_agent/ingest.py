@@ -41,6 +41,8 @@ class SessionMeta:
     sample_hz: float = SAMPLE_HZ
     source: str = "live"
     notes: str | None = None
+    tl_steps_per_point: int | None = None
+    tl_steps_per_penalty: int | None = None
 
     @property
     def track_slug(self) -> str:
@@ -62,6 +64,14 @@ class LapRecord:
     is_out_lap: bool = False
     is_in_lap: bool = False
     fuel_used: float | None = None
+    refuelled: bool | None = None
+    ve_end: float | None = None
+    ve_used: float | None = None
+    tyre_front: str | None = None
+    tyre_rear: str | None = None
+    wear: tuple[float, float, float, float] | None = None
+    tl_steps: int | None = None
+    tl_total: int | None = None
 
 
 def _relative_paths(meta: SessionMeta) -> tuple[str, str]:
@@ -127,6 +137,8 @@ def persist_session(meta: SessionMeta, raw: pa.Table, laps: list[LapRecord]) -> 
             "quality_json": json.dumps(report.to_dict()),
             "notes": meta.notes,
             "driver": meta.driver,
+            "tl_steps_per_point": meta.tl_steps_per_point,
+            "tl_steps_per_penalty": meta.tl_steps_per_penalty,
         })
         for lap in sorted(by_number.values(), key=lambda l: l.lap_number):
             db.insert_row(conn, "lap", {
@@ -142,6 +154,14 @@ def persist_session(meta: SessionMeta, raw: pa.Table, laps: list[LapRecord]) -> 
                 "in_grid": int(lap.lap_number in grid.lap_times_s),
                 "fuel_used": lap.fuel_used,
                 "max_speed": max_speed.get(lap.lap_number),
+                "refuelled": None if lap.refuelled is None else int(lap.refuelled),
+                "ve_end": lap.ve_end,
+                "ve_used": lap.ve_used,
+                "tyre_front": lap.tyre_front,
+                "tyre_rear": lap.tyre_rear,
+                **dict(zip(("wear_fl", "wear_fr", "wear_rl", "wear_rr"), lap.wear or (None,) * 4)),
+                "tl_steps": lap.tl_steps,
+                "tl_total": lap.tl_total,
             })
         refresh_track_reference(conn, track_id)
     return session_id

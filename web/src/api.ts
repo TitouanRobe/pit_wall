@@ -41,6 +41,15 @@ export type Lap = {
   started_at: string;
   session_type: string | null;
   driver: string | null;
+  refuelled: number | null;
+  ve_end: number | null;
+  ve_used: number | null;
+  tyre_front: string | null;
+  tyre_rear: string | null;
+  tyre_life: number[] | null;
+  tl_steps: number | null;
+  tl_total: number | null;
+  tl_points: number | null;
 };
 
 export type QualityReport = {
@@ -53,6 +62,14 @@ export type QualityReport = {
   backward_points: number;
   laps_checked: number;
   warnings: { code: string; message: string }[];
+};
+
+export type RaceStats = {
+  fuel_per_lap: number | null;
+  energy_per_lap: number | null;
+  track_limit_steps: number;
+  track_limit_points: number | null;
+  steps_per_penalty: number | null;
 };
 
 export type SessionDetail = {
@@ -83,6 +100,7 @@ export type SessionDetail = {
     mean_ms: number | null;
     stdev_ms: number | null;
     ideal: { time_ms: number; segments: { name: string; time_s: number; lap_number: number }[] } | null;
+    race: RaceStats | null;
   };
 };
 

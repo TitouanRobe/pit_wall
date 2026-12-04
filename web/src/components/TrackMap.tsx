@@ -1,7 +1,7 @@
 import { useMemo, useRef, type PointerEvent } from "react";
 import type { Corner, Trace, TrackMap as TrackMapData } from "../api";
 import { nearestIndex, useStore, type Store } from "../lib/cursor";
-import { usePalette } from "../lib/mode";
+import { useNeon, usePalette } from "../lib/mode";
 import type { Palette } from "../theme";
 
 type Geometry = { points: [number, number][]; viewBox: string; scale: number };
@@ -98,6 +98,7 @@ export function DeltaMap({
   onCornerClick: (corner: Corner) => void;
 }) {
   const palette = usePalette();
+  const neon = useNeon();
   const geo = useMemo(() => geometry(map.x, map.z), [map]);
   const runs = useMemo(() => deltaRuns(geo, map.s, delta, palette), [geo, map.s, delta, palette]);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -152,6 +153,7 @@ export function DeltaMap({
           strokeWidth={geo.scale * (run.color === palette.boneDim ? 3 : 5)}
           strokeLinecap="round"
           strokeLinejoin="round"
+          style={run.color === palette.gain ? neon.shape(run.color) : undefined}
         />
       ))}
       <g>

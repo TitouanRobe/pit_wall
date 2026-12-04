@@ -25,6 +25,8 @@ LAP_WRAP_WINDOW_S = 3.0
 MAX_BACKWARD_CLAMP_M = 30.0
 OFFICIAL_TOLERANCE_MS = 1000
 IDLE_TIMEOUT_S = 30.0
+REFUEL_JUMP_L = 0.5
+ENERGY_JUMP_PCT = 0.5
 SESSION_TYPES = {0: "test"} | {i: "practice" for i in range(1, 5)} | {i: "quali" for i in range(5, 9)} | {
     9: "warmup"} | {i: "race" for i in range(10, 14)}
 
@@ -60,18 +62,76 @@ class Snapshot:
 
 
 @dataclass
+class Tyres:
+    front: str
+    rear: str
+    wear: tuple[float, float, float, float]
+
+    @classmethod
+    def read(cls, tel: LMUVehicleTelemetry) -> Tyres:
+        return cls(_text(tel.mFrontTireCompoundName), _text(tel.mRearTireCompoundName),
+                   tuple(round(float(w.mWear), 4) for w in tel.mWheels))
+
+
+@dataclass
 class LapState:
+    """What is accumulated over one lap. Consumption sums only the decreases, so a refuel in the pits
+    never turns into negative use. Race data stays empty when `race` is False."""
     number: int
     start_et: float
     started_in_pits: bool
-    fuel_start: float
+    race: bool
     invalidated: bool = False
+    fuel_prev: float = 0.0
+    fuel_used: float = 0.0
+    energy_prev: float = 0.0
+    energy_used: float = 0.0
+    energy_seen: bool = False
+    refuelled: bool = False
+    limits_prev: int = 0
+    limits_steps: int = 0
+    tyres: Tyres | None = None
+    tyres_on_track: bool = False
+
+    @classmethod
+    def begin(cls, tel: LMUVehicleTelemetry, veh: LMUVehicleScoring, race: bool) -> LapState:
+        lap = cls(int(tel.mLapNumber), float(tel.mLapStartET), bool(veh.mInPits), race)
+        lap.fuel_prev = float(tel.mFuel)
+        lap.energy_prev = float(tel.mVirtualEnergy) * 100.0
+        lap.limits_prev = int(tel.mTrackLimitsSteps)
+        return lap
+
+    def observe(self, tel: LMUVehicleTelemetry, in_pits: bool) -> None:
+        fuel = float(tel.mFuel)
+        if fuel < self.fuel_prev:
+            self.fuel_used += self.fuel_prev - fuel
+        elif fuel - self.fuel_prev > REFUEL_JUMP_L:
+            self.refuelled = True
+        self.fuel_prev = fuel
+        if not self.race:
+            return
+        energy = float(tel.mVirtualEnergy) * 100.0
+        self.energy_seen |= energy > 0
+        if energy < self.energy_prev:
+            self.energy_used += self.energy_prev - energy
+        elif energy - self.energy_prev > ENERGY_JUMP_PCT:
+            self.refuelled = True
+        self.energy_prev = energy
+        limits = int(tel.mTrackLimitsSteps)
+        if limits > self.limits_prev:
+            self.limits_steps += limits - self.limits_prev
+        self.limits_prev = limits
+        if not in_pits or not self.tyres_on_track:
+            self.tyres = Tyres.read(tel)
+            self.tyres_on_track = not in_pits
 
 
 class LiveSession:
     def __init__(self, snap: Snapshot, spool_pool: ThreadPoolExecutor):
         info, veh, tel = snap.info, snap.veh, snap.tel
         model = _text(tel.mVehicleModel)
+        session_type = SESSION_TYPES.get(int(info.mSession), "unknown")
+        self.race = session_type == "race"
         self.key = snap.key
         self.meta = SessionMeta(
             started_at=datetime.now().replace(microsecond=0),
@@ -80,12 +140,14 @@ class LiveSession:
             car_name=model or _text(veh.mVehicleName),
             car_class=_text(veh.mVehicleClass) or None,
             driver=_text(veh.mDriverName) or _text(info.mPlayerName) or None,
-            session_type=SESSION_TYPES.get(int(info.mSession), "unknown"),
+            session_type=session_type,
             air_temp=float(info.mAmbientTemp),
             track_temp=float(info.mTrackTemp),
             wetness=float(info.mAvgPathWetness),
             game_version=str(snap.game_version),
             notes=_text(veh.mVehicleName) if model else None,
+            tl_steps_per_point=(int(info.mTrackLimitsStepsPerPoint) or None) if self.race else None,
+            tl_steps_per_penalty=(int(info.mTrackLimitsStepsPerPenalty) or None) if self.race else None,
         )
         self.spool_dir = SPOOL_DIR / self.meta.started_at.strftime("%Y-%m-%dT%H-%M-%S")
         self.spool_pool = spool_pool
@@ -94,7 +156,7 @@ class LiveSession:
         self.laps: list[LapRecord] = []
         self.awaiting_official: deque[LapRecord] = deque()
         self.official_times: deque[tuple[float, float, float]] = deque()
-        self.lap =LapState(int(tel.mLapNumber), float(tel.mLapStartET), bool(veh.mInPits), float(tel.mFuel))
+        self.lap = LapState.begin(tel, veh, self.race)
         self.total_laps = int(veh.mTotalLaps)
         self.scoring_et = -1.0
         self.anchor_dist = float(veh.mLapDist)
@@ -120,19 +182,29 @@ class LiveSession:
 
     def _close_lap(self, tel: LMUVehicleTelemetry, veh: LMUVehicleScoring) -> None:
         lap = self.lap
+        lap.observe(tel, bool(veh.mInPits))
         record = LapRecord(
             lap_number=lap.number,
             lap_time_ms=round((float(tel.mLapStartET) - lap.start_et) * 1000),
             valid=not lap.invalidated,
             is_out_lap=lap.started_in_pits,
             is_in_lap=bool(veh.mInPits),
-            fuel_used=round(lap.fuel_start - float(tel.mFuel), 3),
+            fuel_used=round(lap.fuel_used, 3),
         )
+        if lap.race:
+            record.refuelled = lap.refuelled
+            if lap.energy_seen:
+                record.ve_end = round(lap.energy_prev, 2)
+                record.ve_used = round(lap.energy_used, 2)
+            if lap.tyres:
+                record.tyre_front, record.tyre_rear, record.wear = lap.tyres.front, lap.tyres.rear, lap.tyres.wear
+            record.tl_steps = lap.limits_steps
+            record.tl_total = lap.limits_prev
         self.laps.append(record)
         self.awaiting_official.append(record)
         log.info("Lap %d  %s%s", record.lap_number, format_lap_time(record.lap_time_ms),
                  "" if record.valid else "  (invalid)")
-        self.lap = LapState(int(tel.mLapNumber), float(tel.mLapStartET), bool(veh.mInPits), float(tel.mFuel))
+        self.lap = LapState.begin(tel, veh, self.race)
         self.last_dist = 0.0
 
     def _pair_official_timing(self) -> None:
@@ -165,6 +237,7 @@ class LiveSession:
 
         in_pits = bool(veh.mInPits)
         self.lap.invalidated |= bool(tel.mLapInvalidated)
+        self.lap.observe(tel, in_pits)
 
         vel, acc, fwd = tel.mLocalVel, tel.mLocalAccel, tel.mOri[2]
         speed_ms = math.sqrt(vel.x ** 2 + vel.y ** 2 + vel.z ** 2)

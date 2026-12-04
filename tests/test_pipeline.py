@@ -28,11 +28,14 @@ def speed_at(s: float, pace: float) -> float:
     return pace * (40.0 + 20.0 * math.cos(4 * 2 * math.pi * s / LENGTH))
 
 
-def simulate(laps: int, paces: list[float], track: bytes = b"Test Ring") -> tuple[LiveSession, list[float]]:
+def simulate(laps: int, paces: list[float], track: bytes = b"Test Ring", game_session: int = 1,
+             tweak=None) -> tuple[LiveSession, list[float]]:
     tel, veh, info = LMUVehicleTelemetry(), LMUVehicleScoring(), LMUScoringInfo()
     info.mTrackName = track
     info.mLapDist = LENGTH
-    info.mSession = 1
+    info.mSession = game_session
+    info.mTrackLimitsStepsPerPoint = 3
+    info.mTrackLimitsStepsPerPenalty = 12
     veh.mVehicleName = b"Test Car"
     veh.mVehicleClass = b"GT3"
     veh.mDriverName = b"Test Driver"
@@ -54,6 +57,8 @@ def simulate(laps: int, paces: list[float], track: bytes = b"Test Ring") -> tupl
         s, t = s_next, t + DT
         angle = s / RADIUS
         tel.mElapsedTime, tel.mLapNumber, tel.mLapStartET = t, lap, lap_start
+        if tweak:
+            tweak(tel, veh, lap + s / LENGTH)
         tel.mPos.x, tel.mPos.z = RADIUS * math.sin(angle), RADIUS * math.cos(angle)
         tel.mLocalVel.z = -speed_at(s, paces[min(lap, laps - 1)])
         tel.mUnfilteredThrottle = 1.0 if v > 45 else 0.3
@@ -323,3 +328,67 @@ def test_benchmark_csv_rejects_bad_rows(tmp_path, body, message):
     file.write_text("car_class,track,game_track,patch,hotlap_avg,alien,fastest_car,fastest\n" + body)
     with pytest.raises(benchmarks.BenchmarkImportError, match=message):
         benchmarks.read_csv(file)
+
+
+def race_car(tel, veh, progress):
+    """A pit stop spans progress 1.9 to 2.1: the lap closes in the pit lane, tyres and energy are renewed and 20 L added."""
+    stopping = progress >= 1.9
+    veh.mInPits = 1.9 <= progress < 2.1
+    tel.mFuel = 80 - 2.0 * progress + (20 if stopping else 0)
+    tel.mVirtualEnergy = 1.0 - 0.05 * progress + (0.10 if stopping else 0)
+    name = b"Hard" if stopping else b"Medium"
+    tel.mFrontTireCompoundName = tel.mRearTireCompoundName = name
+    for wheel in tel.mWheels:
+        wheel.mWear = 1.0 - 0.02 * (progress - 1.9 if stopping else progress)
+    tel.mTrackLimitsSteps = 5 if progress >= 1.5 else 2 if progress >= 0.5 else 0
+
+
+@pytest.fixture(scope="module")
+def race_session():
+    session, _ = simulate(5, [1.0] * 5, track=b"Race Ring", game_session=10, tweak=race_car)
+    return session.finish(), session
+
+
+def test_race_laps_record_consumption_energy_tyres_and_track_limits(race_session):
+    _, session = race_session
+    laps = {l.lap_number: l for l in session.laps}
+    assert laps[0].fuel_used == pytest.approx(2.0, abs=0.01) and laps[0].refuelled is False
+    assert laps[0].ve_used == pytest.approx(5.0, abs=0.05) and laps[0].ve_end == pytest.approx(95.0, abs=0.05)
+    assert (laps[0].tyre_front, laps[0].tyre_rear) == ("Medium", "Medium")
+    assert laps[0].wear == pytest.approx((0.98,) * 4, abs=0.001)
+    assert (laps[0].tl_steps, laps[0].tl_total) == (2, 2)
+    assert laps[1].tl_steps == 3 and laps[1].tl_total == 5
+
+
+def test_a_pit_stop_does_not_turn_consumption_negative_and_keeps_the_racing_tyres(race_session):
+    _, session = race_session
+    laps = {l.lap_number: l for l in session.laps}
+    assert laps[1].refuelled is True and laps[1].is_in_lap
+    assert laps[1].fuel_used == pytest.approx(2.0, abs=0.01)
+    assert laps[1].ve_used == pytest.approx(5.0, abs=0.05)
+    assert laps[1].tyre_front == "Medium"
+    assert laps[2].is_out_lap and laps[2].tyre_front == "Hard"
+    assert laps[2].wear == pytest.approx((1.0 - 0.02 * 1.1,) * 4, abs=0.001)
+
+
+def test_race_laps_reach_the_api_with_tyre_life_and_track_limit_points(race_session):
+    session_id, _ = race_session
+    detail = TestClient(app).get(f"/api/sessions/{session_id}").json()
+    laps = {l["lap_number"]: l for l in detail["laps"]}
+    assert laps[0]["tyre_life"] == pytest.approx([98.0] * 4, abs=0.2)
+    assert laps[1]["tl_points"] == 1.0
+    race = detail["stats"]["race"]
+    assert race["track_limit_steps"] == 5 and race["track_limit_points"] == pytest.approx(5 / 3, abs=0.01)
+    assert race["steps_per_penalty"] == 12
+    assert race["fuel_per_lap"] == pytest.approx(2.0, abs=0.05)
+
+
+def test_non_race_sessions_keep_the_race_columns_empty():
+    session, _ = simulate(4, [1.0] * 4, track=b"Practice Ring", game_session=1, tweak=race_car)
+    session_id = session.finish()
+    for lap in session.laps:
+        assert lap.ve_used is None and lap.tyre_front is None and lap.wear is None and lap.tl_steps is None
+    detail = TestClient(app).get(f"/api/sessions/{session_id}").json()
+    assert detail["stats"]["race"] is None
+    assert all(l["tyre_life"] is None and l["tl_points"] is None for l in detail["laps"])
+    assert all(l["fuel_used"] is None or l["fuel_used"] >= 0 for l in detail["laps"])

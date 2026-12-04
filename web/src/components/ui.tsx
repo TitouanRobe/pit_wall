@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
 import type { ReactNode } from "react";
+import { useNeon } from "../lib/mode";
 
 export function PageTitle({ eyebrow, title, children }: { eyebrow?: ReactNode; title: ReactNode; children?: ReactNode }) {
   return (
@@ -26,6 +27,7 @@ export function StatTile({
   accent?: string;
   index?: number;
 }) {
+  const neon = useNeon();
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -33,7 +35,7 @@ export function StatTile({
       transition={{ delay: index * 0.05, duration: 0.25 }}
       className="panel relative overflow-hidden px-5 py-4"
     >
-      {accent && <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: accent }} />}
+      {accent && <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: accent, ...neon.box(accent) }} />}
       <div className="label">{label}</div>
       <div className="mt-2 font-display text-[28px] font-semibold sm:text-[34px] leading-none tracking-[0.01em]">{value}</div>
       {hint && <div className="mt-2 text-[13px] text-bone-dim">{hint}</div>}

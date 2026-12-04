@@ -26,7 +26,7 @@ function NavItem({ to, children }: { to: string; children: string }) {
         <>
           {children}
           {isActive && (
-            <motion.span layoutId="nav-underline" className="absolute inset-x-0 -bottom-px h-[2px] bg-signal" />
+            <motion.span layoutId="nav-underline" className="nav-bar absolute inset-x-0 -bottom-px h-[2px] bg-signal" />
           )}
         </>
       )}

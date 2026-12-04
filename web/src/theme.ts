@@ -2,7 +2,9 @@ import { createTheme, type CSSVariablesResolver, type MantineColorsTuple } from 
 import type { PartialTheme } from "@nivo/theming";
 import type { TierKey } from "./api";
 
-export type Mode = "dark" | "light";
+export type Mode = "dark" | "light" | "cyber";
+
+export const modes: Mode[] = ["dark", "light", "cyber"];
 
 const dark = {
   ink950: "#070b14",
@@ -44,11 +46,31 @@ const light: Palette = {
   best: "#7b3fd1",
 };
 
-export const palettes: Record<Mode, Palette> = { dark, light };
+const cyber: Palette = {
+  ink950: "#0d0810",
+  ink900: "#150d19",
+  ink850: "#1b1120",
+  ink800: "#291a30",
+  ink700: "#3a2543",
+  line: "#3a1a26",
+  lineStrong: "#e0473f",
+  bone: "#f4ecdf",
+  boneDim: "#4fe0d6",
+  mute: "#a8909a",
+  signal: "#f7d23c",
+  ref: "#2fd4ca",
+  cmp: "#ff5a45",
+  gain: "#47d98c",
+  loss: "#ff3d5a",
+  best: "#c65cff",
+};
+
+export const palettes: Record<Mode, Palette> = { dark, light, cyber };
 
 export const heat: Record<Mode, { stops: string[]; labelOnHot: string }> = {
   dark: { stops: ["#131c33", "#3b3a2e", "#6b5d27", "#a8862a", "#f2c230"], labelOnHot: dark.ink950 },
   light: { stops: ["#ebe8df", "#e8dcb0", "#e2c76d", "#d6a820", "#b88700"], labelOnHot: light.bone },
+  cyber: { stops: ["#291a30", "#5c2a34", "#9a4a2c", "#d99a2a", "#f7d23c"], labelOnHot: cyber.ink900 },
 };
 
 export const tierColors: Record<Mode, Record<TierKey, string>> = {
@@ -69,6 +91,15 @@ export const tierColors: Record<Mode, Record<TierKey, string>> = {
     tail: light.cmp,
     offline: light.loss,
     outside: light.mute,
+  },
+  cyber: {
+    alien: cyber.best,
+    competitive: cyber.ref,
+    good: cyber.gain,
+    midpack: cyber.signal,
+    tail: cyber.cmp,
+    offline: cyber.loss,
+    outside: cyber.mute,
   },
 };
 

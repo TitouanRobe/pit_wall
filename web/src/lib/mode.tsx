@@ -1,16 +1,17 @@
 import { MantineProvider } from "@mantine/core";
-import { createContext, type ReactNode, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
-import { applyMode, cssVariablesResolver, heat, type Mode, mantineTheme, nivoThemeFor, type Palette, palettes, tierColors } from "../theme";
+import { createContext, type CSSProperties, type ReactNode, useContext, useLayoutEffect, useMemo, useState } from "react";
+import { applyMode, cssVariablesResolver, heat, type Mode, mantineTheme, modes, nivoThemeFor, type Palette, palettes, tierColors } from "../theme";
 
 const STORAGE_KEY = "pitwall-theme";
 
-type ModeState = { mode: Mode; toggle: () => void };
+type ModeState = { mode: Mode; setMode: (mode: Mode) => void };
 
-const ModeContext = createContext<ModeState>({ mode: "dark", toggle: () => {} });
+const ModeContext = createContext<ModeState>({ mode: "dark", setMode: () => {} });
 
 function storedMode(): Mode {
   try {
-    return localStorage.getItem(STORAGE_KEY) === "light" ? "light" : "dark";
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return modes.find((m) => m === stored) ?? "dark";
   } catch {
     return "dark";
   }
@@ -28,12 +29,11 @@ export function ThemeRoot({ children }: { children: ReactNode }) {
     }
   }, [mode]);
 
-  const toggle = useCallback(() => setMode((m) => (m === "dark" ? "light" : "dark")), []);
-  const value = useMemo(() => ({ mode, toggle }), [mode, toggle]);
+  const value = useMemo(() => ({ mode, setMode }), [mode]);
 
   return (
     <ModeContext value={value}>
-      <MantineProvider theme={mantineTheme} cssVariablesResolver={cssVariablesResolver} forceColorScheme={mode}>
+      <MantineProvider theme={mantineTheme} cssVariablesResolver={cssVariablesResolver} forceColorScheme={mode === "light" ? "light" : "dark"}>
         {children}
       </MantineProvider>
     </ModeContext>
@@ -57,4 +57,19 @@ export function useHeat() {
 
 export function useTierColors() {
   return tierColors[useMode().mode];
+}
+
+export function useNeon() {
+  const neon = useMode().mode === "cyber";
+  return useMemo(
+    () => ({
+      text: (color?: string): CSSProperties =>
+        neon && color ? { color, textShadow: `0 0 5px ${color}55` } : { color },
+      shape: (color: string): CSSProperties | undefined =>
+        neon ? { filter: `drop-shadow(0 0 3px ${color}66)` } : undefined,
+      box: (color: string): CSSProperties | undefined =>
+        neon ? { boxShadow: `0 0 6px ${color}66` } : undefined,
+    }),
+    [neon],
+  );
 }

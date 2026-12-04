@@ -12,7 +12,7 @@ import { ErrorBlock, LoadingBlock, PageTitle, SectionTitle, SeriesSwatch } from 
 import { createStore } from "../lib/cursor";
 import { distance, lapTime, shortDate, signed } from "../lib/format";
 import { useApi } from "../lib/useApi";
-import { usePalette } from "../lib/mode";
+import { useNeon, usePalette } from "../lib/mode";
 
 const CORNER_ZOOM_PAD_M = 60;
 
@@ -68,11 +68,12 @@ function LapSelect({ value, laps, color, role, onChange }: { value: number; laps
 
 function DeltaBadge({ delta }: { delta: number }) {
   const palette = usePalette();
+  const neon = useNeon();
   const slower = delta > 0;
   return (
     <div className="panel flex min-w-[210px] flex-col justify-center px-5 py-3">
       <div className="label">Gap at the line</div>
-      <div className="num mt-1 text-[30px] leading-none" style={{ color: Math.abs(delta) < 0.0005 ? palette.bone : slower ? palette.loss : palette.gain }}>
+      <div className="num mt-1 text-[30px] leading-none" style={neon.text(Math.abs(delta) < 0.0005 ? palette.bone : slower ? palette.loss : palette.gain)}>
         {signed(delta)} s
       </div>
       <div className="mt-1 text-[12px] text-bone-dim">Compared lap is {slower ? "slower" : "faster"}</div>
@@ -82,6 +83,7 @@ function DeltaBadge({ delta }: { delta: number }) {
 
 function Insights({ corners, onZoom }: { corners: CornerComparison[]; onZoom: (c: Corner) => void }) {
   const palette = usePalette();
+  const neon = useNeon();
   const top = [...corners].sort((a, b) => Math.abs(b.delta_s) - Math.abs(a.delta_s)).slice(0, 3);
   if (!top.length) return null;
   return (
@@ -97,7 +99,7 @@ function Insights({ corners, onZoom }: { corners: CornerComparison[]; onZoom: (c
         >
           <div className="flex items-center justify-between">
             <span className="font-display text-lg font-bold uppercase tracking-[0.06em]">{c.name}</span>
-            <span className="num text-[15px]" style={{ color: c.delta_s > 0 ? palette.loss : palette.gain }}>
+            <span className="num text-[15px]" style={neon.text(c.delta_s > 0 ? palette.loss : palette.gain)}>
               {signed(c.delta_s)} s
             </span>
           </div>
@@ -111,6 +113,7 @@ function Insights({ corners, onZoom }: { corners: CornerComparison[]; onZoom: (c
 
 function DeltaCell({ value, max }: { value: number; max: number }) {
   const palette = usePalette();
+  const neon = useNeon();
   const width = Math.min(1, Math.abs(value) / max) * 50;
   const color = value > 0 ? palette.loss : palette.gain;
   return (
@@ -119,7 +122,7 @@ function DeltaCell({ value, max }: { value: number; max: number }) {
         <span className="absolute inset-y-0 left-1/2 w-px bg-line-strong" />
         <span className="absolute inset-y-0 rounded-full" style={{ background: color, width: `${width}%`, left: value > 0 ? "50%" : `${50 - width}%` }} />
       </div>
-      <span className="num w-[7ch] text-right" style={{ color }}>{signed(value)}</span>
+      <span className="num w-[7ch] text-right" style={neon.text(color)}>{signed(value)}</span>
     </div>
   );
 }
@@ -189,6 +192,7 @@ function CornerPicker({
   onFull: () => void;
 }) {
   const palette = usePalette();
+  const neon = useNeon();
   const [filter, setFilter] = useState<"all" | Direction>("all");
   const rows = corners.filter((c) => filter === "all" || directions[c.index] === filter);
   return (
@@ -232,7 +236,7 @@ function CornerPicker({
               </span>
               <span className="font-display text-[15px] font-semibold uppercase tracking-[0.06em]">{c.name}</span>
             </span>
-            <span className="num text-[13px]" style={{ color: c.delta_s > 0 ? palette.loss : palette.gain }}>
+            <span className="num text-[13px]" style={neon.text(c.delta_s > 0 ? palette.loss : palette.gain)}>
               {signed(c.delta_s)}
             </span>
           </button>

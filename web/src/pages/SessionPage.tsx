@@ -8,7 +8,7 @@ import { DeleteSessionModal, SessionMenu } from "../components/SessionActions";
 import { Chip, ErrorBlock, LoadingBlock, PageTitle, SectionTitle, StatTile } from "../components/ui";
 import { dateTime, lapTime, sectorTime, sessionType, signed, wetness } from "../lib/format";
 import { useApi } from "../lib/useApi";
-import { usePalette } from "../lib/mode";
+import { useNeon, usePalette } from "../lib/mode";
 
 const GAP_SCALE_S = 3;
 
@@ -20,18 +20,48 @@ function lapStatus(lap: Lap): { label: string; tone: "default" | "warn" } | null
   return null;
 }
 
+const WHEELS = ["FL", "FR", "RL", "RR"];
+
+function TyreCell({ lap }: { lap: Lap }) {
+  if (!lap.tyre_front || !lap.tyre_life) return <span className="text-mute">-</span>;
+  const compound = lap.tyre_front === lap.tyre_rear ? lap.tyre_front : `${lap.tyre_front} / ${lap.tyre_rear}`;
+  const mean = lap.tyre_life.reduce((a, b) => a + b, 0) / lap.tyre_life.length;
+  const detail = lap.tyre_life.map((v, i) => `${WHEELS[i]} ${v.toFixed(1)}%`).join("  ");
+  return (
+    <Tooltip label={detail}>
+      <span className="inline-flex items-baseline gap-2">
+        <span className="text-bone-dim">{compound}</span>
+        <span className="num text-bone">{mean.toFixed(1)}%</span>
+      </span>
+    </Tooltip>
+  );
+}
+
+function LimitsCell({ lap }: { lap: Lap }) {
+  if (lap.tl_steps == null) return <span className="text-mute">-</span>;
+  if (lap.tl_steps === 0) return <span className="num text-mute">0</span>;
+  const label = lap.tl_points != null ? lap.tl_points.toFixed(2) : String(lap.tl_steps);
+  return (
+    <Tooltip label={`${lap.tl_steps} steps this lap, ${lap.tl_total} on the counter`}>
+      <span className="num text-loss">+{label}</span>
+    </Tooltip>
+  );
+}
+
 function LapTable({ laps, bestMs, selected, onToggle }: { laps: Lap[]; bestMs: number | null; selected: number[]; onToggle: (id: number) => void }) {
   const palette = usePalette();
+  const neon = useNeon();
   const navigate = useNavigate();
   const best = laps.find((l) => l.lap_time_ms === bestMs && l.in_grid);
   const clean = laps.filter((l) => l.valid && !l.is_out_lap && !l.is_in_lap);
   const bestSector = (key: "s1_ms" | "s2_ms" | "s3_ms") => Math.min(...clean.map((l) => l[key] ?? Infinity));
   const sectorBest = { s1_ms: bestSector("s1_ms"), s2_ms: bestSector("s2_ms"), s3_ms: bestSector("s3_ms") };
   const hasSectors = laps.some((l) => l.s1_ms != null);
+  const isRace = laps.some((l) => l.tl_steps != null);
 
   return (
     <div className="panel overflow-x-auto">
-      <table className="w-full min-w-[760px] text-[14px]">
+      <table className={`w-full text-[14px] ${isRace ? "min-w-[1080px]" : "min-w-[760px]"}`}>
         <thead>
           <tr className="border-b border-line text-left">
             <th className="w-10 px-4 py-3" />
@@ -41,6 +71,13 @@ function LapTable({ laps, bestMs, selected, onToggle }: { laps: Lap[]; bestMs: n
             {hasSectors && ["S1", "S2", "S3"].map((h) => <th key={h} className="label px-4 py-3 text-right">{h}</th>)}
             <th className="label px-4 py-3 text-right">Top speed</th>
             <th className="label px-4 py-3 text-right">Fuel</th>
+            {isRace && (
+              <>
+                <th className="label px-4 py-3 text-right">Energy</th>
+                <th className="label px-4 py-3">Tyres</th>
+                <th className="label px-4 py-3 text-right">Limits</th>
+              </>
+            )}
             <th className="label px-4 py-3" />
           </tr>
         </thead>
@@ -70,7 +107,7 @@ function LapTable({ laps, bestMs, selected, onToggle }: { laps: Lap[]; bestMs: n
                       <div className="relative h-[6px] w-28 overflow-hidden rounded-full bg-ink-700">
                         <div
                           className="absolute inset-y-0 left-0 rounded-full"
-                          style={{ width: `${Math.min(1, gap / GAP_SCALE_S) * 100}%`, background: isBest ? palette.best : palette.boneDim }}
+                          style={{ width: `${Math.min(1, gap / GAP_SCALE_S) * 100}%`, background: isBest ? palette.best : palette.boneDim, ...(isBest ? neon.box(palette.best) : {}) }}
                         />
                       </div>
                       <span className="num text-[13px] text-bone-dim">{isBest ? "best" : signed(gap)}</span>
@@ -84,7 +121,25 @@ function LapTable({ laps, bestMs, selected, onToggle }: { laps: Lap[]; bestMs: n
                     </td>
                   ))}
                 <td className="num px-4 py-2.5 text-right text-bone-dim">{lap.max_speed ? `${Math.round(lap.max_speed)}` : "-"}</td>
-                <td className="num px-4 py-2.5 text-right text-bone-dim">{lap.fuel_used ? `${lap.fuel_used.toFixed(2)} L` : "-"}</td>
+                <td className="num px-4 py-2.5 text-right text-bone-dim">
+                  {lap.fuel_used ? `${lap.fuel_used.toFixed(2)} L` : "-"}
+                  {lap.refuelled ? <div className="text-[11px] text-signal">refuel</div> : null}
+                </td>
+                {isRace && (
+                  <>
+                    <td className="num px-4 py-2.5 text-right text-bone-dim">
+                      {lap.ve_used != null && lap.ve_end != null ? (
+                        <>
+                          {lap.ve_used.toFixed(1)}%<div className="text-[11px] text-mute">{lap.ve_end.toFixed(1)}% left</div>
+                        </>
+                      ) : (
+                        "-"
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-2.5"><TyreCell lap={lap} /></td>
+                    <td className="px-4 py-2.5 text-right"><LimitsCell lap={lap} /></td>
+                  </>
+                )}
                 <td className="px-4 py-2.5 text-right">
                   <div className="flex items-center justify-end gap-2">
                     {status && <Chip tone={status.tone}>{status.label}</Chip>}
@@ -217,6 +272,35 @@ export default function SessionPage() {
         />
         <StatTile index={3} label="Laps" value={<span className="num">{validLaps}<span className="text-mute">/{laps.length}</span></span>} hint="valid / total" />
       </div>
+
+      {stats.race && (
+        <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-3">
+          <StatTile
+            index={0}
+            label="Fuel per lap"
+            value={<span className="num">{stats.race.fuel_per_lap != null ? `${stats.race.fuel_per_lap.toFixed(2)} L` : "-"}</span>}
+            hint="racing laps, pit laps excluded"
+          />
+          <StatTile
+            index={1}
+            label="Energy per lap"
+            value={<span className="num">{stats.race.energy_per_lap != null ? `${stats.race.energy_per_lap.toFixed(1)}%` : "-"}</span>}
+            hint={stats.race.energy_per_lap != null ? "virtual energy, racing laps" : "Not reported by this car"}
+          />
+          <StatTile
+            index={2}
+            label="Track limits"
+            accent={stats.race.track_limit_steps > 0 ? palette.loss : undefined}
+            value={
+              <span className="num">
+                {stats.race.track_limit_points != null ? stats.race.track_limit_points.toFixed(2) : stats.race.track_limit_steps}
+                <span className="text-mute"> pts</span>
+              </span>
+            }
+            hint={`${stats.race.track_limit_steps} steps${stats.race.steps_per_penalty ? `, a penalty every ${stats.race.steps_per_penalty}` : ""}`}
+          />
+        </div>
+      )}
 
       <div className="mb-8 grid gap-4 lg:grid-cols-[1fr_340px]">
         <div className="panel p-5">

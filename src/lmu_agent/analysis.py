@@ -15,6 +15,8 @@ TRACE_COLUMNS = ["s", "t_lap", "pos_x", "pos_z", "speed_kmh", "throttle_pct", "b
 BRAKE_ON_PCT = 5.0
 THROTTLE_FULL_PCT = 95.0
 CLEAN_LAP_FACTOR = 1.07
+TYRE_WEAR_NEW_IS_ONE = True
+WEAR_COLUMNS = ("wear_fl", "wear_fr", "wear_rl", "wear_rr")
 
 
 class NotFound(LookupError):
@@ -98,11 +100,42 @@ def _serialize_trace(trace: dict[str, np.ndarray]) -> dict[str, list]:
     return {k: _round(v, digits.get(k, 1)) for k, v in trace.items()}
 
 
+def _tyre_life(row: sqlite3.Row) -> list[float] | None:
+    """Remaining life per wheel in percent (FL, FR, RL, RR). The game reports a 0 to 1 wear fraction."""
+    wear = [row[k] for k in WEAR_COLUMNS]
+    if any(w is None for w in wear):
+        return None
+    return [round(100.0 * min(1.0, max(0.0, w if TYRE_WEAR_NEW_IS_ONE else 1.0 - w)), 1) for w in wear]
+
+
+def _limit_points(steps: int | None, steps_per_point: int | None) -> float | None:
+    return round(steps / steps_per_point, 2) if steps is not None and steps_per_point else None
+
+
 def lap_summary(row: sqlite3.Row) -> dict:
     keys = ["id", "session_id", "lap_number", "lap_time_ms", "s1_ms", "s2_ms", "s3_ms", "valid", "is_out_lap",
             "is_in_lap", "in_grid", "fuel_used", "max_speed", "track", "track_name", "car", "car_name", "class",
-            "started_at", "session_type", "driver"]
-    return {k: row[k] for k in keys}
+            "started_at", "session_type", "driver", "refuelled", "ve_end", "ve_used", "tyre_front", "tyre_rear",
+            "tl_steps", "tl_total"]
+    return {k: row[k] for k in keys} | {
+        "tyre_life": _tyre_life(row),
+        "tl_points": _limit_points(row["tl_steps"], row["tl_steps_per_point"]),
+    }
+
+
+def _race_stats(laps: list[sqlite3.Row]) -> dict:
+    """Average cost of a normal racing lap: out laps, in laps and laps with a refuel are left out."""
+    racing = [l for l in laps if not (l["is_out_lap"] or l["is_in_lap"] or l["refuelled"])]
+    mean = lambda values: round(float(np.mean(values)), 3) if values else None
+    steps = sum(l["tl_steps"] or 0 for l in laps)
+    per_point, per_penalty = laps[0]["tl_steps_per_point"], laps[0]["tl_steps_per_penalty"]
+    return {
+        "fuel_per_lap": mean([l["fuel_used"] for l in racing if l["fuel_used"]]),
+        "energy_per_lap": mean([l["ve_used"] for l in racing if l["ve_used"]]),
+        "track_limit_steps": steps,
+        "track_limit_points": _limit_points(steps, per_point),
+        "steps_per_penalty": per_penalty,
+    } if laps else {}
 
 
 def compare_laps(conn: sqlite3.Connection, ref_id: int, cmp_id: int) -> dict:
@@ -194,6 +227,7 @@ def session_detail(conn: sqlite3.Connection, session_id: int) -> dict:
             "mean_ms": round(float(np.mean(clean))) if clean else None,
             "stdev_ms": round(float(np.std(clean, ddof=1))) if len(clean) > 1 else None,
             "ideal": ideal,
+            "race": _race_stats(laps) if session["session_type"] == "race" else None,
         },
     }
 

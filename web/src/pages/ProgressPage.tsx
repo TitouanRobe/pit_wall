@@ -10,7 +10,7 @@ import { Chip, ErrorBlock, LoadingBlock, PageTitle, SectionTitle, SeriesSwatch, 
 import { dateTime, lapTime, sessionType, shortDate, shortTime, signed } from "../lib/format";
 import { ramp, rampLegend } from "../lib/ramp";
 import { useApi } from "../lib/useApi";
-import { useHeat, useNivoTheme, usePalette } from "../lib/mode";
+import { useHeat, useNeon, useNivoTheme, usePalette } from "../lib/mode";
 
 const HEATMAP_ROW_PX = 34;
 const HEATMAP_COLUMN_PX = 64;
@@ -37,6 +37,7 @@ function Hint({ children }: { children: string }) {
 
 function ProgressView({ slug, car }: { slug: string; car: string | null }) {
   const palette = usePalette();
+  const neon = useNeon();
   const nivoTheme = useNivoTheme();
   const heatScale = useHeat();
   const [, setParams] = useSearchParams();
@@ -106,7 +107,7 @@ function ProgressView({ slug, car }: { slug: string; car: string | null }) {
           index={1}
           label="Change in best lap"
           value={
-            <span className="num" style={{ color: change == null ? undefined : change < 0 ? palette.gain : palette.loss }}>
+            <span className="num" style={neon.text(change == null ? undefined : change < 0 ? palette.gain : palette.loss)}>
               {change == null ? "-" : `${signed(change)} s`}
             </span>
           }
@@ -211,7 +212,7 @@ function ProgressView({ slug, car }: { slug: string; car: string | null }) {
           >
             <div className="flex items-center justify-between">
               <span className="font-display text-lg font-bold uppercase tracking-[0.06em]">{f.name}</span>
-              <span className="num text-[15px]" style={{ color: f.gap_s < NEGLIGIBLE_GAP_S ? palette.gain : palette.loss }}>
+              <span className="num text-[15px]" style={neon.text(f.gap_s < NEGLIGIBLE_GAP_S ? palette.gain : palette.loss)}>
                 {f.gap_s < NEGLIGIBLE_GAP_S ? "at your best" : `+${f.gap_s.toFixed(3)} s`}
               </span>
             </div>

@@ -37,6 +37,18 @@
     --grain-dot: rgb(22 26 35 / 0.06);
   }
 
+  :root[data-theme="cyber"] {
+    --grain-dot: rgb(255 238 219 / 0.05);
+  }
+
+  :root[data-theme="cyber"] body {
+    background-image:
+      linear-gradient(rgb(255 120 90 / 0.07) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(255 120 90 / 0.07) 1px, transparent 1px);
+    background-size: 48px 48px;
+    background-attachment: fixed;
+  }
+
   html,
   body {
     background: var(--color-ink-950);
@@ -66,6 +78,11 @@
     border-radius: 10px;
   }
 
+  :root[data-theme="cyber"] .panel {
+    border-color: var(--color-line-strong);
+    box-shadow: 0 0 0 1px rgb(232 100 90 / 0.15), 0 8px 24px rgb(0 0 0 / 0.25);
+  }
+
   .num {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
@@ -77,4 +94,13 @@
       radial-gradient(circle at 1px 1px, var(--grain-dot) 1px, transparent 0);
     background-size: 3px 3px;
   }
+}
+
+:root[data-theme="cyber"] .nav-bar {
+  background: var(--color-ref);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--color-ref) 60%, transparent);
+}
+
+:root[data-theme="cyber"] .text-best {
+  text-shadow: 0 0 5px color-mix(in srgb, var(--color-best) 35%, transparent);
 }

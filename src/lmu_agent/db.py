@@ -8,7 +8,7 @@ from pathlib import Path
 from . import benchmarks
 from .config import SQLITE_PATH
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS corner (
@@ -55,7 +55,9 @@ CREATE TABLE IF NOT EXISTS session (
     quality_json  TEXT,
     notes         TEXT,
     driver        TEXT,
-    hidden        INTEGER NOT NULL DEFAULT 0
+    hidden        INTEGER NOT NULL DEFAULT 0,
+    tl_steps_per_point    INTEGER,
+    tl_steps_per_penalty  INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS lap (
@@ -72,6 +74,17 @@ CREATE TABLE IF NOT EXISTS lap (
     in_grid      INTEGER NOT NULL DEFAULT 0,
     fuel_used    REAL,
     max_speed    REAL,
+    refuelled    INTEGER,
+    ve_end       REAL,
+    ve_used      REAL,
+    tyre_front   TEXT,
+    tyre_rear    TEXT,
+    wear_fl      REAL,
+    wear_fr      REAL,
+    wear_rl      REAL,
+    wear_rr      REAL,
+    tl_steps     INTEGER,
+    tl_total     INTEGER,
     UNIQUE (session_id, lap_number)
 );
 
@@ -95,7 +108,7 @@ DROP VIEW IF EXISTS v_lap;
 CREATE VIEW v_lap AS
 SELECT l.*, t.slug AS track, t.name AS track_name, c.slug AS car, c.name AS car_name, c.class,
        s.started_at, s.session_type, s.air_temp, s.track_temp, s.wetness, s.raw_path, s.grid_path,
-       s.driver, s.hidden
+       s.driver, s.hidden, s.tl_steps_per_point, s.tl_steps_per_penalty
 FROM lap l
 JOIN session s ON s.id = l.session_id
 JOIN track   t ON t.id = s.track_id
@@ -110,19 +123,37 @@ def _open(path: Path) -> sqlite3.Connection:
     return conn
 
 
-SESSION_COLUMNS_ADDED_IN_V3 = {
-    "driver": "TEXT",
-    "hidden": "INTEGER NOT NULL DEFAULT 0",
+ADDED_COLUMNS = {
+    "session": {
+        "driver": "TEXT",
+        "hidden": "INTEGER NOT NULL DEFAULT 0",
+        "tl_steps_per_point": "INTEGER",
+        "tl_steps_per_penalty": "INTEGER",
+    },
+    "lap": {
+        "refuelled": "INTEGER",
+        "ve_end": "REAL",
+        "ve_used": "REAL",
+        "tyre_front": "TEXT",
+        "tyre_rear": "TEXT",
+        "wear_fl": "REAL",
+        "wear_fr": "REAL",
+        "wear_rl": "REAL",
+        "wear_rr": "REAL",
+        "tl_steps": "INTEGER",
+        "tl_total": "INTEGER",
+    },
 }
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
-    existing = {row["name"] for row in conn.execute("PRAGMA table_info(session)")}
-    if not existing:
-        return
-    for name, definition in SESSION_COLUMNS_ADDED_IN_V3.items():
-        if name not in existing:
-            conn.execute(f"ALTER TABLE session ADD COLUMN {name} {definition}")
+    for table, columns in ADDED_COLUMNS.items():
+        existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if not existing:
+            continue
+        for name, definition in columns.items():
+            if name not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
 
 
 def init_db(db_path: Path = SQLITE_PATH) -> None:

@@ -1,13 +1,14 @@
 import { ResponsiveLine, type LineCustomSvgLayerProps } from "@nivo/line";
 import type { Lap } from "../api";
 import { lapTime } from "../lib/format";
-import { useNivoTheme, usePalette } from "../lib/mode";
+import { useNeon, useNivoTheme, usePalette } from "../lib/mode";
 
 type Datum = { x: number; y: number; valid: boolean; best: boolean };
 type Serie = { id: string; data: Datum[] };
 
 function Markers({ series, xScale, yScale }: LineCustomSvgLayerProps<Serie>) {
   const palette = usePalette();
+  const neon = useNeon();
   return (
     <g>
       {series[0].data.map(({ data }) => {
@@ -15,7 +16,7 @@ function Markers({ series, xScale, yScale }: LineCustomSvgLayerProps<Serie>) {
         const cy = yScale(data.y);
         if (data.best)
           return (
-            <g key={data.x}>
+            <g key={data.x} style={neon.shape(palette.best)}>
               <circle cx={cx} cy={cy} r={6} fill={palette.best} stroke={palette.ink900} strokeWidth={2} />
               <text x={cx} y={cy - 12} textAnchor="middle" fontSize={11} fontFamily="JetBrains Mono" fill={palette.best}>
                 {lapTime(data.y * 1000)}
