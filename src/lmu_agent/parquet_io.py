@@ -6,9 +6,12 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from .channels import extended_fields
 from .config import PARQUET_COMPRESSION, PARQUET_COMPRESSION_LEVEL, PARQUET_ROW_GROUP_SIZE
 
-RAW_SCHEMA = pa.schema([
+RAW_SCHEMA_VERSION = 2
+
+BASE_RAW_FIELDS = [
     ("session_t_s", pa.float32()),
     ("lap_number", pa.int16()),
     ("lap_dist_m", pa.float32()),
@@ -27,7 +30,20 @@ RAW_SCHEMA = pa.schema([
     ("abs_active", pa.bool_()),
     ("tc_active", pa.bool_()),
     ("in_pits", pa.bool_()),
-])
+]
+
+RAW_SCHEMA = pa.schema(BASE_RAW_FIELDS + extended_fields(),
+                       metadata={"raw_schema_version": str(RAW_SCHEMA_VERSION)})
+
+
+def conform_raw(table: pa.Table) -> pa.Table:
+    """Bring a raw table of any schema version to the current one. Channels an older recorder did
+    not capture come back as nulls, so the immutable raw files never need rewriting."""
+    for field in RAW_SCHEMA:
+        if field.name not in table.column_names:
+            table = table.append_column(field.name, pa.nulls(table.num_rows, field.type))
+    return table.select(RAW_SCHEMA.names).cast(RAW_SCHEMA)
+
 
 GRID_SCHEMA = pa.schema([
     ("lap_number", pa.int16()),

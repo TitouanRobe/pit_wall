@@ -11,7 +11,7 @@ import pyarrow as pa
 
 from . import db
 from .ingest import SessionMeta, persist_session, slugify
-from .parquet_io import RAW_SCHEMA
+from .parquet_io import conform_raw
 from .track import load_reference
 
 FIELDS = {
@@ -105,7 +105,7 @@ def import_legacy_json(path: Path, track_name: str, car_name: str, car_class: st
 
     heading = np.arctan2(np.gradient(x), np.gradient(z))
     n = x.size
-    raw = pa.table({
+    raw = conform_raw(pa.table({
         "session_t_s": t,
         "lap_number": lap_number,
         "lap_dist_m": lap_dist,
@@ -124,7 +124,7 @@ def import_legacy_json(path: Path, track_name: str, car_name: str, car_class: st
         "abs_active": np.zeros(n, dtype=bool),
         "tc_active": np.zeros(n, dtype=bool),
         "in_pits": np.zeros(n, dtype=bool),
-    }).cast(RAW_SCHEMA)
+    }))
 
     started = datetime.strptime(meta_in["date"], "%Y%m%d_%H%M%S") if "date" in meta_in else datetime.now()
     meta = SessionMeta(

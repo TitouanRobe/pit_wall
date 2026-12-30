@@ -4,6 +4,7 @@ import json
 import logging
 import math
 import shutil
+import sys
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
@@ -12,14 +13,14 @@ from datetime import datetime
 
 import pyarrow as pa
 
-from .config import POLL_INTERVAL_S, SPOOL_DIR, SPOOL_EVERY_FRAMES
+from .channels import G, read_extended
+from .config import DATA_DIR, POLL_INTERVAL_S, SPOOL_DIR, SPOOL_EVERY_FRAMES
 from .ingest import LapRecord, SessionMeta, persist_session
 from .parquet_io import RAW_SCHEMA, read_parquet, write_parquet
 from .sim import LMUScoringInfo, LMUVehicleScoring, LMUVehicleTelemetry, SimInfo
 
 log = logging.getLogger(__name__)
 
-G = 9.80665
 MIN_FRAMES = 500
 LAP_WRAP_WINDOW_S = 3.0
 MAX_BACKWARD_CLAMP_M = 30.0
@@ -32,7 +33,12 @@ SESSION_TYPES = {0: "test"} | {i: "practice" for i in range(1, 5)} | {i: "quali"
 
 
 def _text(raw: bytes) -> str:
-    return bytes(raw).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
+    """LMU writes names in Windows-1252 (one byte per accented letter). UTF-8 is kept when it decodes."""
+    data = bytes(raw).split(b"\x00", 1)[0]
+    try:
+        return data.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace").strip()
 
 
 @dataclass
@@ -75,12 +81,11 @@ class Tyres:
 
 @dataclass
 class LapState:
-    """What is accumulated over one lap. Consumption sums only the decreases, so a refuel in the pits
-    never turns into negative use. Race data stays empty when `race` is False."""
+    """What is accumulated over one lap, in every session type. Consumption sums only the decreases, so a
+    refuel in the pits never turns into negative use."""
     number: int
     start_et: float
     started_in_pits: bool
-    race: bool
     invalidated: bool = False
     fuel_prev: float = 0.0
     fuel_used: float = 0.0
@@ -94,8 +99,8 @@ class LapState:
     tyres_on_track: bool = False
 
     @classmethod
-    def begin(cls, tel: LMUVehicleTelemetry, veh: LMUVehicleScoring, race: bool) -> LapState:
-        lap = cls(int(tel.mLapNumber), float(tel.mLapStartET), bool(veh.mInPits), race)
+    def begin(cls, tel: LMUVehicleTelemetry, veh: LMUVehicleScoring) -> LapState:
+        lap = cls(int(tel.mLapNumber), float(tel.mLapStartET), bool(veh.mInPits))
         lap.fuel_prev = float(tel.mFuel)
         lap.energy_prev = float(tel.mVirtualEnergy) * 100.0
         lap.limits_prev = int(tel.mTrackLimitsSteps)
@@ -108,8 +113,6 @@ class LapState:
         elif fuel - self.fuel_prev > REFUEL_JUMP_L:
             self.refuelled = True
         self.fuel_prev = fuel
-        if not self.race:
-            return
         energy = float(tel.mVirtualEnergy) * 100.0
         self.energy_seen |= energy > 0
         if energy < self.energy_prev:
@@ -131,7 +134,6 @@ class LiveSession:
         info, veh, tel = snap.info, snap.veh, snap.tel
         model = _text(tel.mVehicleModel)
         session_type = SESSION_TYPES.get(int(info.mSession), "unknown")
-        self.race = session_type == "race"
         self.key = snap.key
         self.meta = SessionMeta(
             started_at=datetime.now().replace(microsecond=0),
@@ -146,8 +148,8 @@ class LiveSession:
             wetness=float(info.mAvgPathWetness),
             game_version=str(snap.game_version),
             notes=_text(veh.mVehicleName) if model else None,
-            tl_steps_per_point=(int(info.mTrackLimitsStepsPerPoint) or None) if self.race else None,
-            tl_steps_per_penalty=(int(info.mTrackLimitsStepsPerPenalty) or None) if self.race else None,
+            tl_steps_per_point=int(info.mTrackLimitsStepsPerPoint) or None,
+            tl_steps_per_penalty=int(info.mTrackLimitsStepsPerPenalty) or None,
         )
         self.spool_dir = SPOOL_DIR / self.meta.started_at.strftime("%Y-%m-%dT%H-%M-%S")
         self.spool_pool = spool_pool
@@ -156,7 +158,7 @@ class LiveSession:
         self.laps: list[LapRecord] = []
         self.awaiting_official: deque[LapRecord] = deque()
         self.official_times: deque[tuple[float, float, float]] = deque()
-        self.lap = LapState.begin(tel, veh, self.race)
+        self.lap = LapState.begin(tel, veh)
         self.total_laps = int(veh.mTotalLaps)
         self.scoring_et = -1.0
         self.anchor_dist = float(veh.mLapDist)
@@ -180,7 +182,7 @@ class LiveSession:
             d = self.last_dist
         return d
 
-    def _close_lap(self, tel: LMUVehicleTelemetry, veh: LMUVehicleScoring) -> None:
+    def _close_lap(self, tel: LMUVehicleTelemetry, veh: LMUVehicleScoring, info: LMUScoringInfo) -> None:
         lap = self.lap
         lap.observe(tel, bool(veh.mInPits))
         record = LapRecord(
@@ -190,21 +192,25 @@ class LiveSession:
             is_out_lap=lap.started_in_pits,
             is_in_lap=bool(veh.mInPits),
             fuel_used=round(lap.fuel_used, 3),
+            refuelled=lap.refuelled,
+            tl_steps=lap.limits_steps,
+            tl_total=lap.limits_prev,
+            air_temp=round(float(info.mAmbientTemp), 1),
+            track_temp=round(float(info.mTrackTemp), 1),
+            wetness=round(float(info.mAvgPathWetness), 3),
+            raining=round(float(info.mRaining), 3),
+            track_grip=int(info.mTrackGripLevel),
         )
-        if lap.race:
-            record.refuelled = lap.refuelled
-            if lap.energy_seen:
-                record.ve_end = round(lap.energy_prev, 2)
-                record.ve_used = round(lap.energy_used, 2)
-            if lap.tyres:
-                record.tyre_front, record.tyre_rear, record.wear = lap.tyres.front, lap.tyres.rear, lap.tyres.wear
-            record.tl_steps = lap.limits_steps
-            record.tl_total = lap.limits_prev
+        if lap.energy_seen:
+            record.ve_end = round(lap.energy_prev, 2)
+            record.ve_used = round(lap.energy_used, 2)
+        if lap.tyres:
+            record.tyre_front, record.tyre_rear, record.wear = lap.tyres.front, lap.tyres.rear, lap.tyres.wear
         self.laps.append(record)
         self.awaiting_official.append(record)
         log.info("Lap %d  %s%s", record.lap_number, format_lap_time(record.lap_time_ms),
                  "" if record.valid else "  (invalid)")
-        self.lap = LapState.begin(tel, veh, self.race)
+        self.lap = LapState.begin(tel, veh)
         self.last_dist = 0.0
 
     def _pair_official_timing(self) -> None:
@@ -232,7 +238,7 @@ class LiveSession:
             self.total_laps = int(veh.mTotalLaps)
 
         if int(tel.mLapNumber) != self.lap.number:
-            self._close_lap(tel, veh)
+            self._close_lap(tel, veh, info)
             self._pair_official_timing()
 
         in_pits = bool(veh.mInPits)
@@ -254,6 +260,7 @@ class LiveSession:
             tel.mGear, tel.mEngineRPM,
             -acc.x / G, -acc.z / G,
             bool(tel.mABSActive), bool(tel.mTCActive), in_pits,
+            *read_extended(tel),
         ))
         self.frame_count += 1
         if len(self.frames) >= SPOOL_EVERY_FRAMES:
@@ -280,7 +287,11 @@ class LiveSession:
             log.info("Session too short, discarded (%d frames).", self.frame_count)
             shutil.rmtree(self.spool_dir, ignore_errors=True)
             return None
-        chunks = [read_parquet(p) for p in sorted(self.spool_dir.glob("chunk_*.parquet"))]
+        if not self.laps:
+            log.info("No completed lap, session discarded (%d frames).", self.frame_count)
+            shutil.rmtree(self.spool_dir, ignore_errors=True)
+            return None
+        chunks =[read_parquet(p) for p in sorted(self.spool_dir.glob("chunk_*.parquet"))]
         raw = pa.concat_tables(chunks + [self._frames_table(self.frames)])
         session_id = persist_session(self.meta, raw, self.laps)
         shutil.rmtree(self.spool_dir, ignore_errors=True)
@@ -304,7 +315,11 @@ def recover_spools() -> list[int]:
             shutil.rmtree(directory, ignore_errors=True)
             continue
         state = json.loads(state_file.read_text())
-        meta = SessionMeta(**(state["meta"] | {"started_at": datetime.fromisoformat(state["meta"]["started_at"])}))
+        if not state["laps"]:
+            log.info("Interrupted session %s had no completed lap, discarded.", directory.name)
+            shutil.rmtree(directory, ignore_errors=True)
+            continue
+        meta =SessionMeta(**(state["meta"] | {"started_at": datetime.fromisoformat(state["meta"]["started_at"])}))
         laps = [LapRecord(**l) for l in state["laps"]]
         recovered.append(persist_session(meta, pa.concat_tables([read_parquet(p) for p in chunks]), laps))
         shutil.rmtree(directory)
@@ -323,9 +338,39 @@ def _connect() -> SimInfo:
             time.sleep(2.0)
 
 
-def record_forever() -> None:
+LOCK_FILE = DATA_DIR / ".recorder.lock"
+
+
+def hold_single_instance():
+    """Two recorders would save every session twice. The lock dies with the process, even on a crash."""
+    LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(LOCK_FILE, "a+")
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        message = "A recorder is already running (maybe started with Windows, see `lmu autostart status`)."
+        log.error(message)
+        raise SystemExit(message)
+    return handle
+
+
+def record_forever(opponents: bool = False) -> None:
+    lock = hold_single_instance()
     for session_id in recover_spools():
         log.info("Recovered interrupted session %d.", session_id)
+
+    capture = None
+    if opponents:
+        from .field_capture import OpponentsCapture
+        capture = OpponentsCapture()
+        capture.start()
+        log.info("Experimental opponents capture on: every car in the session is recorded.")
 
     sim = _connect()
     log.info("Connected to LMU shared memory. Drive, sessions are saved when you return to the garage.")
@@ -367,4 +412,7 @@ def record_forever() -> None:
     finally:
         close()
         pool.shutdown()
+        if capture:
+            capture.stop()
         sim.close()
+        lock.close()

@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import type { Comparison, CornerComparison, Corner, Lap, TrackMap } from "../api";
 import { TrackChooser } from "../components/TrackChooser";
 import { DeltaMap } from "../components/TrackMap";
+import { GGDiagram } from "../components/GGDiagram";
 import { cornerDirections, type Direction } from "../lib/corners";
 import { TrajectoryMap } from "../components/TrajectoryMap";
 import { TraceChart, type ChartSeries } from "../components/TraceChart";
@@ -144,6 +145,7 @@ function CornerTable({ corners, onZoom }: { corners: CornerComparison[]; onZoom:
             <th className="label px-2 py-2.5">Δ time</th>
             <th className="label px-2 py-2.5 text-right">Apex km/h</th>
             <th className="label px-2 py-2.5 text-right">Brake</th>
+            <th className="label px-2 py-2.5 text-right">Coast s</th>
             <th className="label px-4 py-2.5 text-right">Throttle</th>
           </tr>
         </thead>
@@ -158,6 +160,11 @@ function CornerTable({ corners, onZoom }: { corners: CornerComparison[]; onZoom:
                 <span className="text-cmp">{Math.round(c.cmp.min_speed_kmh)}</span>
               </td>
               <td className="num px-2 py-2 text-right text-bone-dim">{metersDiff(c.ref.brake_s, c.cmp.brake_s)}</td>
+              <td className="num px-2 py-2 text-right">
+                <span className="text-ref">{c.ref.coast_s.toFixed(1)}</span>
+                <span className="text-mute"> / </span>
+                <span className="text-cmp">{c.cmp.coast_s.toFixed(1)}</span>
+              </td>
               <td className="num px-4 py-2 text-right text-bone-dim">{metersDiff(c.ref.full_throttle_s, c.cmp.full_throttle_s)}</td>
             </tr>
           ))}
@@ -165,6 +172,7 @@ function CornerTable({ corners, onZoom }: { corners: CornerComparison[]; onZoom:
       </table>
       <p className="border-t border-line px-4 py-2.5 text-[12px] text-mute">
         Brake and throttle columns show where the compared lap brakes or reaches full throttle relative to the reference. Positive means later.
+        Coast is the time spent with neither pedal pressed, reference / compared.
       </p>
     </div>
   );
@@ -350,6 +358,19 @@ function CompareView({ refId, cmpId }: { refId: number; cmpId: number }) {
             <div className="mt-2 flex gap-4 text-[12px] text-bone-dim">
               <SeriesSwatch color={palette.ref} label={`Lap ${data.ref.lap_number} · ${lapTime(data.ref.lap_time_ms)}`} />
               <SeriesSwatch color={palette.cmp} label={`Lap ${data.cmp.lap_number} · ${lapTime(data.cmp.lap_time_ms)}`} />
+            </div>
+          </div>
+          <div className="panel p-4">
+            <div className="flex items-center justify-between">
+              <span className="label !text-bone-dim">Grip used (G-G)</span>
+              <span className="text-[12px] text-mute">{zoomed ? "Zoomed section" : "Full lap"}</span>
+            </div>
+            <p className="mt-1 text-[12px] text-mute">
+              Each point is one sample of lateral and longitudinal g. A fuller, rounder outline means more of the tyre&apos;s grip used
+              while braking and turning together.
+            </p>
+            <div className="mt-2">
+              <GGDiagram refTrace={data.ref.trace} cmpTrace={data.cmp.trace} domain={domain} cursor={cursor} />
             </div>
           </div>
           <CornerTable corners={data.corners} onZoom={zoomTo} />

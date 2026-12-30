@@ -24,7 +24,16 @@ TIERS = [
     {"key": "outside", "label": "Outside 107%", "max_pct": None},
 ]
 
-BUNDLED_REFERENCES = Path(__file__).parent / "references" / "gt3_patch_1.4.csv"
+BUNDLED_REFERENCES = Path(__file__).parent / "references" / "pace_references.csv"
+REFERENCES_EDITION = "2026-12-22"
+
+CLASS_ALIASES = {
+    "gt3": "GT3", "lmgt3": "GT3",
+    "hyper": "Hypercar", "hypercar": "Hypercar", "lmh": "Hypercar",
+    "lmp2": "LMP2", "lmp2wec": "LMP2",
+    "lmp2elms": "LMP2 ELMS",
+    "lmp3": "LMP3",
+}
 
 CSV_COLUMNS = ["car_class", "track", "game_track", "patch", "hotlap_avg", "alien", "fastest_car", "fastest"]
 REQUIRED_COLUMNS = ["car_class", "track", "patch", "hotlap_avg", "alien"]
@@ -33,6 +42,12 @@ _TIME = re.compile(r"^(\d+):([0-5]\d(?:\.\d{1,3})?)$")
 
 class BenchmarkImportError(ValueError):
     pass
+
+
+def class_label(name: str | None) -> str:
+    """The game, the community sheet and hand-written CSVs spell classes differently (Hyper, LMH, LMP2_ELMS)."""
+    raw = (name or "").strip()
+    return CLASS_ALIASES.get(re.sub(r"[^a-z0-9]", "", raw.casefold()), raw)
 
 
 def parse_time(text: str) -> int:
@@ -50,7 +65,7 @@ def _row(line: int, raw: dict[str, str | None]) -> dict:
     try:
         fastest = get("fastest")
         return {
-            "car_class": get("car_class"),
+            "car_class": class_label(get("car_class")),
             "track": get("track"),
             "game_track": get("game_track") or None,
             "patch": get("patch"),
@@ -81,18 +96,20 @@ def read_csv(path: Path) -> list[dict]:
     return rows
 
 
-def import_rows(conn: sqlite3.Connection, rows: list[dict]) -> tuple[int, int]:
-    """Insert or update by (car_class, track). A blank game_track keeps the name already set by hand."""
+def import_rows(conn: sqlite3.Connection, rows: list[dict], keep_names: bool = False) -> tuple[int, int]:
+    """Insert or update by (car_class, track). A blank game_track keeps the name already set by hand,
+    and with keep_names a name set by hand also wins over the one in the file."""
+    game_track = "COALESCE(game_track, excluded.game_track)" if keep_names else "COALESCE(excluded.game_track, game_track)"
     added = updated = 0
     for row in rows:
         exists = conn.execute(
             "SELECT 1 FROM pace_reference WHERE car_class = ? AND track = ?", (row["car_class"], row["track"])
         ).fetchone()
         conn.execute(
-            """INSERT INTO pace_reference (car_class, track, game_track, patch, hotlap_avg_ms, alien_ms, fastest_car, fastest_ms)
+            f"""INSERT INTO pace_reference (car_class, track, game_track, patch, hotlap_avg_ms, alien_ms, fastest_car, fastest_ms)
                VALUES (:car_class, :track, :game_track, :patch, :hotlap_avg_ms, :alien_ms, :fastest_car, :fastest_ms)
                ON CONFLICT (car_class, track) DO UPDATE SET
-                   game_track = COALESCE(excluded.game_track, game_track), patch = excluded.patch,
+                   game_track = {game_track}, patch = excluded.patch,
                    hotlap_avg_ms = excluded.hotlap_avg_ms, alien_ms = excluded.alien_ms,
                    fastest_car = excluded.fastest_car, fastest_ms = excluded.fastest_ms""",
             row,
@@ -102,10 +119,32 @@ def import_rows(conn: sqlite3.Connection, rows: list[dict]) -> tuple[int, int]:
 
 
 def seed(conn: sqlite3.Connection) -> None:
-    """Load the bundled references into an empty table. Rows edited by hand are never overwritten."""
-    if conn.execute("SELECT 1 FROM pace_reference LIMIT 1").fetchone():
+    """Load the bundled references, then again each time a newer edition ships with the code.
+    Circuit names chosen by hand are kept."""
+    loaded = conn.execute("SELECT value FROM app_meta WHERE key = 'references_edition'").fetchone()
+    if loaded and loaded[0] == REFERENCES_EDITION:
         return
-    import_rows(conn, read_csv(BUNDLED_REFERENCES))
+    import_rows(conn, read_csv(BUNDLED_REFERENCES), keep_names=True)
+    conn.execute(
+        "INSERT INTO app_meta (key, value) VALUES ('references_edition', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        (REFERENCES_EDITION,),
+    )
+
+
+def assign_game_track(conn: sqlite3.Connection, reference_id: int, game_track: str | None) -> bool:
+    """A choice made by hand is exclusive: other references of the class that pointed at the same game
+    circuit let go of it, so the pace heuristic of `_match` no longer picks between layouts."""
+    ref = conn.execute("SELECT car_class FROM pace_reference WHERE id = ?", (reference_id,)).fetchone()
+    if ref is None:
+        return False
+    name = (game_track or "").strip() or None
+    if name:
+        conn.execute(
+            "UPDATE pace_reference SET game_track = NULL WHERE car_class = ? AND id != ? AND game_track = ? COLLATE NOCASE",
+            (ref["car_class"], reference_id, name),
+        )
+    conn.execute("UPDATE pace_reference SET game_track = ? WHERE id = ?", (name, reference_id))
+    return True
 
 
 def tier_for(pct: float | None) -> str | None:
@@ -126,7 +165,7 @@ def _norm(name: str | None) -> str:
 def _match(refs: list[dict], track: sqlite3.Row, car_class: str, best_ms: int | None) -> dict | None:
     """A game circuit name can cover several layouts: the reference closest to the driver's pace wins."""
     keys = {_norm(track["name"]), _norm(track["slug"])}
-    candidates = [r for r in refs if _norm(r["car_class"]) == _norm(car_class) and _norm(r["game_track"] or r["track"]) in keys]
+    candidates = [r for r in refs if class_label(r["car_class"]) == car_class and _norm(r["game_track"] or r["track"]) in keys]
     if not candidates:
         return None
     return min(candidates, key=lambda r: abs(r["alien_ms"] - best_ms) if best_ms else 0)
@@ -150,7 +189,7 @@ def overview(conn: sqlite3.Connection) -> dict:
             continue
         clean = [l["lap_time_ms"] for l in _clean(timed)]
         head = session_laps[0]
-        groups[(head["track"], head["class"])].append({
+        groups[(head["track"], class_label(head["class"]))].append({
             "session_id": head["session_id"],
             "started_at": head["started_at"],
             "session_type": head["session_type"],

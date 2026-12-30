@@ -43,11 +43,15 @@ export function StatTile({
   );
 }
 
-export function Chip({ children, tone = "default" }: { children: ReactNode; tone?: "default" | "warn" | "signal" }) {
+export type ChipTone = "default" | "warn" | "signal" | "ref" | "cmp";
+
+export function Chip({ children, tone = "default" }: { children: ReactNode; tone?: ChipTone }) {
   const tones = {
     default: "border-line-strong text-bone-dim",
     warn: "border-loss/40 text-loss",
     signal: "border-signal/40 text-signal",
+    ref: "border-ref/40 text-ref",
+    cmp: "border-cmp/40 text-cmp",
   };
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-[3px] text-[12px] font-medium ${tones[tone]}`}>

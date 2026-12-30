@@ -2,19 +2,33 @@ import { Button, Checkbox, Tooltip } from "@mantine/core";
 import { AnimatePresence, motion } from "framer-motion";
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { deleteSession, setSessionHidden, type Lap, type SessionDetail } from "../api";
+import {
+  deleteSession,
+  setSessionHidden,
+  type CornerConsistency,
+  type Lap,
+  type RuleSummary,
+  type SessionDetail,
+  type TrackMap,
+} from "../api";
 import { LapTimesChart } from "../components/LapTimesChart";
 import { DeleteSessionModal, SessionMenu } from "../components/SessionActions";
-import { Chip, ErrorBlock, LoadingBlock, PageTitle, SectionTitle, StatTile } from "../components/ui";
+import { MarkerMap, type MapMarker } from "../components/TrackMap";
+import { Chip, type ChipTone, ErrorBlock, LoadingBlock, PageTitle, SectionTitle, StatTile } from "../components/ui";
 import { dateTime, lapTime, sectorTime, sessionType, signed, wetness } from "../lib/format";
 import { useApi } from "../lib/useApi";
 import { useNeon, usePalette } from "../lib/mode";
 
 const GAP_SCALE_S = 3;
 
-function lapStatus(lap: Lap): { label: string; tone: "default" | "warn" } | null {
-  if (lap.is_out_lap) return { label: "Out lap", tone: "default" };
-  if (lap.is_in_lap) return { label: "In lap", tone: "default" };
+function lapStatus(lap: Lap): { label: string; tone: ChipTone; hint?: string } | null {
+  if (lap.lap_kind === "pit") {
+    const stop = lap.pit_stop_ms != null ? `Stationary ${(lap.pit_stop_ms / 1000).toFixed(1)} s` : undefined;
+    return { label: "Pit stop", tone: "signal", hint: stop };
+  }
+  if (lap.lap_kind === "drive_through") return { label: "Drive-through", tone: "warn", hint: "Through the pit lane without stopping" };
+  if (lap.lap_kind === "in" || (!lap.lap_kind && lap.is_in_lap)) return { label: "In lap", tone: "cmp" };
+  if (lap.lap_kind === "out" || (!lap.lap_kind && lap.is_out_lap)) return { label: "Out lap", tone: "ref" };
   if (!lap.valid) return { label: "Invalid", tone: "warn" };
   if (!lap.in_grid) return { label: "Partial", tone: "default" };
   return null;
@@ -22,16 +36,42 @@ function lapStatus(lap: Lap): { label: string; tone: "default" | "warn" } | null
 
 const WHEELS = ["FL", "FR", "RL", "RR"];
 
+const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+const perWheel = (values: number[], fmt: (v: number) => string) => values.map((v, i) => `${WHEELS[i]} ${fmt(v)}`).join("  ");
+
 function TyreCell({ lap }: { lap: Lap }) {
-  if (!lap.tyre_front || !lap.tyre_life) return <span className="text-mute">-</span>;
-  const compound = lap.tyre_front === lap.tyre_rear ? lap.tyre_front : `${lap.tyre_front} / ${lap.tyre_rear}`;
-  const mean = lap.tyre_life.reduce((a, b) => a + b, 0) / lap.tyre_life.length;
-  const detail = lap.tyre_life.map((v, i) => `${WHEELS[i]} ${v.toFixed(1)}%`).join("  ");
+  const lines: string[] = [];
+  if (lap.tyre_life) lines.push(`Life  ${perWheel(lap.tyre_life, (v) => `${v.toFixed(1)}%`)}`);
+  if (lap.tyre_temps) lines.push(`Tread  ${perWheel(lap.tyre_temps, (v) => `${Math.round(v)}°C`)}`);
+  if (lap.tyre_pressures) lines.push(`Pressure  ${perWheel(lap.tyre_pressures, (v) => `${Math.round(v)} kPa`)}`);
+  if (!lines.length && !lap.tyre_front) return <span className="text-mute">-</span>;
+  const compound = lap.tyre_front && (lap.tyre_front === lap.tyre_rear ? lap.tyre_front : `${lap.tyre_front} / ${lap.tyre_rear}`);
+  return (
+    <Tooltip label={<div className="num space-y-0.5 text-[12px]">{lines.map((l) => <div key={l}>{l}</div>)}</div>} disabled={!lines.length}>
+      <span className="inline-flex items-baseline gap-2">
+        {compound && <span className="text-bone-dim">{compound}</span>}
+        {lap.tyre_life && <span className="num text-bone">{mean(lap.tyre_life).toFixed(1)}%</span>}
+        {lap.tyre_temps && <span className="num text-[12px] text-mute">{Math.round(mean(lap.tyre_temps))}°C</span>}
+      </span>
+    </Tooltip>
+  );
+}
+
+const GRIP = ["Green", "Low", "Medium", "High", "Saturated"];
+
+function ConditionsCell({ lap }: { lap: Lap }) {
+  if (lap.track_temp == null) return <span className="text-mute">-</span>;
+  const detail = [
+    lap.air_temp != null ? `Air ${lap.air_temp.toFixed(1)}°C` : null,
+    wetness(lap.wetness),
+    lap.raining ? `Rain ${Math.round(lap.raining * 100)}%` : null,
+    lap.track_grip != null ? `Rubber ${GRIP[lap.track_grip] ?? lap.track_grip}` : null,
+  ].filter(Boolean).join(" · ");
   return (
     <Tooltip label={detail}>
-      <span className="inline-flex items-baseline gap-2">
-        <span className="text-bone-dim">{compound}</span>
-        <span className="num text-bone">{mean.toFixed(1)}%</span>
+      <span className="num text-bone-dim">
+        {lap.track_temp.toFixed(1)}°
+        {lap.raining ? <span className="ml-1 text-[11px] text-ref">rain</span> : null}
       </span>
     </Tooltip>
   );
@@ -57,11 +97,15 @@ function LapTable({ laps, bestMs, selected, onToggle }: { laps: Lap[]; bestMs: n
   const bestSector = (key: "s1_ms" | "s2_ms" | "s3_ms") => Math.min(...clean.map((l) => l[key] ?? Infinity));
   const sectorBest = { s1_ms: bestSector("s1_ms"), s2_ms: bestSector("s2_ms"), s3_ms: bestSector("s3_ms") };
   const hasSectors = laps.some((l) => l.s1_ms != null);
-  const isRace = laps.some((l) => l.tl_steps != null);
+  const hasEnergy = laps.some((l) => l.ve_used != null);
+  const hasTyres = laps.some((l) => l.tyre_front || l.tyre_temps);
+  const hasLimits = laps.some((l) => l.tl_steps != null);
+  const hasConditions = laps.some((l) => l.track_temp != null);
+  const extra = [hasEnergy, hasTyres, hasLimits, hasConditions].filter(Boolean).length;
 
   return (
     <div className="panel overflow-x-auto">
-      <table className={`w-full text-[14px] ${isRace ? "min-w-[1080px]" : "min-w-[760px]"}`}>
+      <table className="w-full text-[14px]" style={{ minWidth: 760 + extra * 110 }}>
         <thead>
           <tr className="border-b border-line text-left">
             <th className="w-10 px-4 py-3" />
@@ -71,13 +115,10 @@ function LapTable({ laps, bestMs, selected, onToggle }: { laps: Lap[]; bestMs: n
             {hasSectors && ["S1", "S2", "S3"].map((h) => <th key={h} className="label px-4 py-3 text-right">{h}</th>)}
             <th className="label px-4 py-3 text-right">Top speed</th>
             <th className="label px-4 py-3 text-right">Fuel</th>
-            {isRace && (
-              <>
-                <th className="label px-4 py-3 text-right">Energy</th>
-                <th className="label px-4 py-3">Tyres</th>
-                <th className="label px-4 py-3 text-right">Limits</th>
-              </>
-            )}
+            {hasEnergy && <th className="label px-4 py-3 text-right">Energy</th>}
+            {hasTyres && <th className="label px-4 py-3">Tyres</th>}
+            {hasLimits && <th className="label px-4 py-3 text-right">Limits</th>}
+            {hasConditions && <th className="label px-4 py-3 text-right">Track</th>}
             <th className="label px-4 py-3" />
           </tr>
         </thead>
@@ -125,24 +166,32 @@ function LapTable({ laps, bestMs, selected, onToggle }: { laps: Lap[]; bestMs: n
                   {lap.fuel_used ? `${lap.fuel_used.toFixed(2)} L` : "-"}
                   {lap.refuelled ? <div className="text-[11px] text-signal">refuel</div> : null}
                 </td>
-                {isRace && (
-                  <>
-                    <td className="num px-4 py-2.5 text-right text-bone-dim">
-                      {lap.ve_used != null && lap.ve_end != null ? (
-                        <>
-                          {lap.ve_used.toFixed(1)}%<div className="text-[11px] text-mute">{lap.ve_end.toFixed(1)}% left</div>
-                        </>
-                      ) : (
-                        "-"
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5"><TyreCell lap={lap} /></td>
-                    <td className="px-4 py-2.5 text-right"><LimitsCell lap={lap} /></td>
-                  </>
+                {hasEnergy && (
+                  <td className="num px-4 py-2.5 text-right text-bone-dim">
+                    {lap.ve_used != null && lap.ve_end != null ? (
+                      <>
+                        {lap.ve_used.toFixed(1)}%<div className="text-[11px] text-mute">{lap.ve_end.toFixed(1)}% left</div>
+                      </>
+                    ) : (
+                      "-"
+                    )}
+                  </td>
                 )}
+                {hasTyres && <td className="whitespace-nowrap px-4 py-2.5"><TyreCell lap={lap} /></td>}
+                {hasLimits && <td className="px-4 py-2.5 text-right"><LimitsCell lap={lap} /></td>}
+                {hasConditions && <td className="px-4 py-2.5 text-right"><ConditionsCell lap={lap} /></td>}
                 <td className="px-4 py-2.5 text-right">
                   <div className="flex items-center justify-end gap-2">
-                    {status && <Chip tone={status.tone}>{status.label}</Chip>}
+                    {status &&
+                      (status.hint ? (
+                        <Tooltip label={status.hint}>
+                          <span>
+                            <Chip tone={status.tone}>{status.label}</Chip>
+                          </span>
+                        </Tooltip>
+                      ) : (
+                        <Chip tone={status.tone}>{status.label}</Chip>
+                      ))}
                     {best && selectable && !isBest && (
                       <Tooltip label={`Compare with best lap (lap ${best.lap_number})`}>
                         <button
@@ -160,6 +209,108 @@ function LapTable({ laps, bestMs, selected, onToggle }: { laps: Lap[]; bestMs: n
           })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+const MOST_SCATTERED = 3;
+
+function SpreadBar({ value, max, hot }: { value: number | null; max: number; hot: boolean }) {
+  const palette = usePalette();
+  if (value == null) return <span className="text-mute">-</span>;
+  return (
+    <div className="flex items-center justify-end gap-3">
+      <div className="relative h-[6px] w-24 overflow-hidden rounded-full bg-ink-700">
+        <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.min(1, value / max) * 100}%`, background: hot ? palette.loss : palette.boneDim }} />
+      </div>
+      <span className={`num w-[6ch] text-right ${hot ? "text-loss" : "text-bone"}`}>{value.toFixed(3)}</span>
+    </div>
+  );
+}
+
+function CornerConsistencyPanel({ corners }: { corners: CornerConsistency[] }) {
+  const spreads = corners.map((c) => c.stdev_s).filter((v): v is number => v != null);
+  if (!corners.length || !spreads.length) return null;
+  const max = Math.max(...spreads, 0.05);
+  const hot = new Set([...corners].filter((c) => c.stdev_s != null).sort((a, b) => b.stdev_s! - a.stdev_s!).slice(0, MOST_SCATTERED).map((c) => c.index));
+  const fmt = (v: number | null, digits: number, unit = "") => (v == null ? "-" : `${v.toFixed(digits)}${unit}`);
+  return (
+    <div className="panel overflow-x-auto">
+      <table className="w-full min-w-[820px] text-[13px]">
+        <thead>
+          <tr className="border-b border-line text-left">
+            <th className="label px-4 py-2.5">Corner</th>
+            <th className="label px-2 py-2.5 text-right">Median</th>
+            <th className="label px-2 py-2.5 text-right">Spread σ (s)</th>
+            <th className="label px-2 py-2.5 text-right">Brake point σ</th>
+            <th className="label px-2 py-2.5 text-right">Min speed σ</th>
+            <th className="label px-2 py-2.5 text-right">Coasting</th>
+            <th className="label px-2 py-2.5 text-right">Brake + throttle</th>
+            <th className="label px-4 py-2.5 text-right">Brake to throttle</th>
+          </tr>
+        </thead>
+        <tbody>
+          {corners.map((c) => (
+            <tr key={c.index} className="border-b border-line/60 last:border-b-0">
+              <td className="px-4 py-2 font-display text-[15px] font-semibold uppercase tracking-[0.06em]">{c.name}</td>
+              <td className="num px-2 py-2 text-right text-bone-dim">{c.median_s.toFixed(3)}</td>
+              <td className="px-2 py-2"><SpreadBar value={c.stdev_s} max={max} hot={hot.has(c.index)} /></td>
+              <td className="num px-2 py-2 text-right text-bone-dim">{fmt(c.brake_sd_m, 0, " m")}</td>
+              <td className="num px-2 py-2 text-right text-bone-dim">{fmt(c.min_speed_sd_kmh, 1, " km/h")}</td>
+              <td className={`num px-2 py-2 text-right ${c.coast_s >= 0.3 ? "text-signal" : "text-bone-dim"}`}>{fmt(c.coast_s, 2, " s")}</td>
+              <td className={`num px-2 py-2 text-right ${c.overlap_s >= 0.1 ? "text-signal" : "text-bone-dim"}`}>{fmt(c.overlap_s, 2, " s")}</td>
+              <td className="num px-4 py-2 text-right text-bone-dim">{fmt(c.transition_s, 2, " s")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="border-t border-line px-4 py-2.5 text-[12px] text-mute">
+        Medians over the clean laps. The three widest spreads are in red: those corners are not repeatable yet. Coasting is time with
+        neither pedal pressed, brake to throttle the gap between releasing the brake and picking up 20% throttle.
+      </p>
+    </div>
+  );
+}
+
+function RulesPanel({ rules, track }: { rules: RuleSummary; track: string }) {
+  const map = useApi<TrackMap>(`/tracks/${track}/map`);
+  const markers: MapMarker[] = rules.events.map((e) => ({
+    s: e.s,
+    tone: e.kind === "track_limit" ? "loss" : "signal",
+    label: `Lap ${e.lap}${e.corner ? `, ${e.corner}` : ""}: ${e.kind === "track_limit" ? `+${e.steps} track limit step${e.steps > 1 ? "s" : ""}` : "lap invalidated"}`,
+  }));
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="panel p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="label !text-bone-dim">Where it happened</span>
+          <div className="flex gap-4 text-[12px] text-bone-dim">
+            <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-loss" />Track limit</span>
+            <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full border-2 border-signal" />Lap invalidated</span>
+          </div>
+        </div>
+        <div className="mt-2 aspect-[16/10] w-full">
+          {map.data ? <MarkerMap map={map.data} markers={markers} className="h-full w-full" /> : <div className="grain h-full w-full rounded-md" />}
+        </div>
+      </div>
+      <div className="panel p-5">
+        <SectionTitle aside={`${rules.total_steps} steps · ${rules.invalidations} invalidated`}>By corner</SectionTitle>
+        {rules.corners.length ? (
+          <ol className="space-y-0">
+            {rules.corners.map((c) => (
+              <li key={c.index} className="flex items-center justify-between border-b border-line/60 py-2 text-[14px] last:border-b-0">
+                <span className="font-display font-semibold uppercase tracking-[0.06em]">{c.name}</span>
+                <span className="flex items-center gap-3 text-[13px]">
+                  {c.steps > 0 && <span className="num text-loss">+{c.steps} steps</span>}
+                  {c.invalidations > 0 && <span className="num text-signal">{c.invalidations} invalid</span>}
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="text-[14px] text-mute">Clean session: no track limit and no invalidated lap.</p>
+        )}
+      </div>
     </div>
   );
 }
@@ -216,6 +367,7 @@ export default function SessionPage() {
   if (!data) return <LoadingBlock height={420} />;
 
   const { session, laps, stats } = data;
+  const usage = stats.usage;
   const toggle = (lapId: number) =>
     setSelected((prev) => (prev.includes(lapId) ? prev.filter((x) => x !== lapId) : [...prev, lapId].slice(-2)));
   const validLaps = laps.filter((l) => l.valid).length;
@@ -273,38 +425,40 @@ export default function SessionPage() {
         <StatTile index={3} label="Laps" value={<span className="num">{validLaps}<span className="text-mute">/{laps.length}</span></span>} hint="valid / total" />
       </div>
 
-      {stats.race && (
-        <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-3">
+      {usage && (
+        <div className={`mb-8 grid grid-cols-2 gap-3 ${usage.track_limits_known ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
           <StatTile
             index={0}
             label="Fuel per lap"
-            value={<span className="num">{stats.race.fuel_per_lap != null ? `${stats.race.fuel_per_lap.toFixed(2)} L` : "-"}</span>}
-            hint="racing laps, pit laps excluded"
+            value={<span className="num">{usage.fuel_per_lap != null ? `${usage.fuel_per_lap.toFixed(2)} L` : "-"}</span>}
+            hint="running laps, pit laps excluded"
           />
           <StatTile
             index={1}
             label="Energy per lap"
-            value={<span className="num">{stats.race.energy_per_lap != null ? `${stats.race.energy_per_lap.toFixed(1)}%` : "-"}</span>}
-            hint={stats.race.energy_per_lap != null ? "virtual energy, racing laps" : "Not reported by this car"}
+            value={<span className="num">{usage.energy_per_lap != null ? `${usage.energy_per_lap.toFixed(1)}%` : "-"}</span>}
+            hint={usage.energy_per_lap != null ? "virtual energy, running laps" : "Not reported by this car"}
           />
-          <StatTile
-            index={2}
-            label="Track limits"
-            accent={stats.race.track_limit_steps > 0 ? palette.loss : undefined}
-            value={
-              <span className="num">
-                {stats.race.track_limit_points != null ? stats.race.track_limit_points.toFixed(2) : stats.race.track_limit_steps}
-                <span className="text-mute"> pts</span>
-              </span>
-            }
-            hint={`${stats.race.track_limit_steps} steps${stats.race.steps_per_penalty ? `, a penalty every ${stats.race.steps_per_penalty}` : ""}`}
-          />
+          {usage.track_limits_known && (
+            <StatTile
+              index={2}
+              label="Track limits"
+              accent={usage.track_limit_steps > 0 ? palette.loss : undefined}
+              value={
+                <span className="num">
+                  {usage.track_limit_points != null ? usage.track_limit_points.toFixed(2) : usage.track_limit_steps}
+                  <span className="text-mute"> {usage.track_limit_points != null ? "pts" : "steps"}</span>
+                </span>
+              }
+              hint={`${usage.track_limit_steps} steps${usage.steps_per_penalty ? `, a penalty every ${usage.steps_per_penalty}` : ""}`}
+            />
+          )}
         </div>
       )}
 
       <div className="mb-8 grid gap-4 lg:grid-cols-[1fr_340px]">
         <div className="panel p-5">
-          <SectionTitle aside="Out and in laps excluded. Hollow markers are invalidated laps.">Lap times</SectionTitle>
+          <SectionTitle aside="Out, in and pit laps excluded. Hollow markers are invalidated laps.">Lap times</SectionTitle>
           <div className="h-[280px]">
             <LapTimesChart laps={laps} bestMs={stats.best_ms} idealMs={ideal?.time_ms ?? null} />
           </div>
@@ -331,6 +485,20 @@ export default function SessionPage() {
 
       <SectionTitle aside="Select two laps to compare them">Timing</SectionTitle>
       <LapTable laps={laps} bestMs={stats.best_ms} selected={selected} onToggle={toggle} />
+
+      {stats.corners.length > 0 && (
+        <div className="mt-8">
+          <SectionTitle aside={`${stats.corners[0].laps} clean laps`}>Corner consistency</SectionTitle>
+          <CornerConsistencyPanel corners={stats.corners} />
+        </div>
+      )}
+
+      {stats.rules && (
+        <div className="mt-8">
+          <SectionTitle aside="Track limit steps and invalidated laps">Rules</SectionTitle>
+          <RulesPanel rules={stats.rules} track={session.track} />
+        </div>
+      )}
 
       <div className="mt-8">
         <QualityPanel detail={data} />

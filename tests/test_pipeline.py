@@ -85,6 +85,15 @@ def recorded():
     return session_id, true_times
 
 
+def test_session_without_completed_lap_is_not_saved():
+    session, _ = simulate(1, [1.0], track=b"Empty Ring")
+    session.laps.clear()
+    assert session.finish() is None
+    assert not session.spool_dir.exists()
+    with db.connection() as conn:
+        assert conn.execute("SELECT 1 FROM track WHERE slug = 'empty_ring'").fetchone() is None
+
+
 def test_lap_times_match_ground_truth(recorded):
     session_id, true_times = recorded
     with db.connection() as conn:
@@ -224,6 +233,12 @@ def test_hidden_session_leaves_progression_and_lap_library_but_stays_listed(two_
     assert len(client.get("/api/tracks/progress_ring/progression").json()["sessions"]) == 2
 
 
+def test_unknown_api_route_is_a_json_404_not_the_web_app():
+    response = TestClient(app).get("/api/does/not/exist")
+    assert response.status_code == 404
+    assert response.headers["content-type"].startswith("application/json")
+
+
 def test_hiding_an_unknown_session_is_a_404():
     assert TestClient(app).patch("/api/sessions/999999", json={"hidden": True}).status_code == 404
 
@@ -260,7 +275,7 @@ def test_benchmarks_are_seeded_once_and_keep_manual_edits():
         benchmarks.seed(conn)
         rows = conn.execute("SELECT track, game_track FROM pace_reference WHERE car_class = 'GT3'").fetchall()
         conn.execute("UPDATE pace_reference SET game_track = NULL WHERE track = 'Barcelona'")
-    assert len(rows) == len(benchmarks.read_csv(benchmarks.BUNDLED_REFERENCES))
+    assert len(rows) == sum(r["car_class"] == "GT3" for r in benchmarks.read_csv(benchmarks.BUNDLED_REFERENCES))
     assert dict(rows)["Barcelona"] == "Renamed"
 
 
@@ -301,13 +316,13 @@ def test_benchmark_csv_import_upserts_and_keeps_game_track(tmp_path):
     file.write_text(
         "car_class,track,game_track,patch,hotlap_avg,alien,fastest_car,fastest\n"
         "GT3,Imola,,1.5,1:41.00,1:41.50,Test Car,1:41.40\n"
-        "LMP2,Spa,Spa-Francorchamps,1.5,2:00.00,2:01.25,,\n"
+        "TCR,Spa,Spa-Francorchamps,1.5,2:00.00,2:01.25,,\n"
     )
     main(["benchmarks", "import", str(file)])
     with db.connection() as conn:
         imola = conn.execute("SELECT * FROM pace_reference WHERE car_class = 'GT3' AND track = 'Imola'").fetchone()
-        spa = conn.execute("SELECT * FROM pace_reference WHERE car_class = 'LMP2'").fetchone()
-        conn.execute("DELETE FROM pace_reference WHERE car_class = 'LMP2'")
+        spa = conn.execute("SELECT * FROM pace_reference WHERE car_class = 'TCR'").fetchone()
+        conn.execute("DELETE FROM pace_reference WHERE car_class = 'TCR'")
     assert imola["alien_ms"] == 101500 and imola["patch"] == "1.5"
     assert imola["game_track"] == "Autodromo Enzo e Dino Ferrari"
     assert spa["alien_ms"] == 121250 and spa["fastest_ms"] is None
@@ -377,18 +392,28 @@ def test_race_laps_reach_the_api_with_tyre_life_and_track_limit_points(race_sess
     laps = {l["lap_number"]: l for l in detail["laps"]}
     assert laps[0]["tyre_life"] == pytest.approx([98.0] * 4, abs=0.2)
     assert laps[1]["tl_points"] == 1.0
-    race = detail["stats"]["race"]
+    race = detail["stats"]["usage"]
     assert race["track_limit_steps"] == 5 and race["track_limit_points"] == pytest.approx(5 / 3, abs=0.01)
     assert race["steps_per_penalty"] == 12
     assert race["fuel_per_lap"] == pytest.approx(2.0, abs=0.05)
 
 
-def test_non_race_sessions_keep_the_race_columns_empty():
-    session, _ = simulate(4, [1.0] * 4, track=b"Practice Ring", game_session=1, tweak=race_car)
+def practice_car(tel, veh, progress):
+    race_car(tel, veh, progress)
+    for wheel in tel.mWheels:
+        wheel.mTemperature[1] = 360.15
+        wheel.mPressure = 175.0
+
+
+def test_practice_sessions_keep_tyres_energy_limits_and_conditions_per_lap():
+    session, _ = simulate(4, [1.0] * 4, track=b"Practice Ring", game_session=1, tweak=practice_car)
     session_id = session.finish()
-    for lap in session.laps:
-        assert lap.ve_used is None and lap.tyre_front is None and lap.wear is None and lap.tl_steps is None
+    laps = {l.lap_number: l for l in session.laps}
+    assert laps[0].ve_used == pytest.approx(5.0, abs=0.05) and laps[0].tyre_front == "Medium"
+    assert laps[0].tl_steps == 2 and laps[0].track_temp is not None and laps[0].track_grip == 0
     detail = TestClient(app).get(f"/api/sessions/{session_id}").json()
-    assert detail["stats"]["race"] is None
-    assert all(l["tyre_life"] is None and l["tl_points"] is None for l in detail["laps"])
-    assert all(l["fuel_used"] is None or l["fuel_used"] >= 0 for l in detail["laps"])
+    assert detail["stats"]["usage"]["track_limit_steps"] == 5
+    first = {l["lap_number"]: l for l in detail["laps"]}[0]
+    assert first["tyre_life"] == pytest.approx([98.0] * 4, abs=0.2)
+    assert first["tyre_temps"] == pytest.approx([87.0] * 4, abs=0.1)
+    assert first["tyre_pressures"] == pytest.approx([175.0] * 4, abs=0.1)

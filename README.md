@@ -68,6 +68,15 @@ uv run lmu record      # leave it running, every run is saved when you return to
 uv run lmu serve       # open http://127.0.0.1:8765
 ```
 
+If Windows blocks `lmu.exe` (Smart App Control, error 4551, `uv run lmu` fails to spawn), use the launcher at the project root instead. It starts the project's Python directly and takes the same commands:
+
+```bash
+.\lmu record
+.\lmu serve
+```
+
+The environment has to be built with the standard `python -m venv .venv` rather than `uv sync`, since the executables uv generates are what gets blocked. Install the dependencies with `uv pip install --python .venv\Scripts\python.exe -r requirements.txt -e .` (`uv export --frozen --no-hashes --no-emit-project -o requirements.txt` writes the file).
+
 Other commands:
 
 | Command | Purpose |
@@ -77,6 +86,15 @@ Other commands:
 | `lmu rebuild` | Regenerate every grid and track reference from the raw files (add `--corners` to detect the corner layout again) |
 | `lmu recover` | Save sessions interrupted by a crash (also runs automatically on `record`) |
 | `lmu benchmarks import FILE.csv` | Add or update pace reference times (see below) |
+| `lmu record --opponents` | Experimental: also capture every other car in the session, shown in the Opponents tab |
+| `lmu record --log-file PATH` | Write the recorder log to a rotating file instead of the console |
+| `lmu autostart on` / `off` / `status` | Start the recorder with Windows, without a window (add `--opponents` to `on` to capture the field too). Logs go to `data/logs/recorder.log` |
+
+Only one recorder can run at a time: a second `lmu record` exits with a message, for example when the autostarted one is already running.
+
+The SQLite index is migrated automatically on first open after an update. A copy is saved next to it first (`data/index.v<version>.<date>.bak.sqlite`). An index created by a newer version of the code is refused rather than opened: pull the latest code on that PC.
+
+The opponents capture writes to `data/opponents/<capture>/`, outside the SQLite index: `tel_*.parquet` (telemetry of each car the game maps, 25 Hz), `scoring_*.parquet` (every car, about 5 Hz) and `meta.json`, flushed every 30 s. When the game does not share a car's telemetry, its trace is rebuilt from scoring (speed and position only).
 
 ## How it works
 
@@ -84,7 +102,7 @@ Other commands:
 LMU shared memory (LMU_Data)
    │  50 Hz telemetry, ~5 Hz scoring
    ▼
-recorder ── RAM buffer, lap state, spool every ~10 min (endurance safety net)
+recorder ── RAM buffer, lap state, spool every ~2 min (endurance safety net)
    │  end of run
    ├─► data/raw/track=…/car=…/<start>.parquet    immutable, one file per run
    ├─► data/grid/track=…/car=…/<start>.parquet   derived, regenerable
@@ -105,16 +123,18 @@ Key decisions:
 
 Canonical raw columns: `session_t_s, lap_number, lap_dist_m, pos_x, pos_y, pos_z, heading, speed_kmh, throttle_pct, brake_pct, steering_pct, gear, rpm, g_lat, g_long, abs_active, tc_active, in_pits`. Floats are float32, ZSTD level 3 with byte stream split encoding. `g_long > 0` means accelerating, `g_lat > 0` means turning right.
 
+Raw schema version 2 (`raw_schema_version` in the Parquet metadata) adds 106 channels at 50 Hz, declared in `src/lmu_agent/channels.py`: filtered inputs, clutch, steering torque, yaw rate, vertical g, local velocity, engine temperatures and torque, fuel and virtual energy, hybrid state, aid levels (TC, ABS, motor map, brake bias, anti-roll bars), aero, and per wheel (`_fl _fr _rl _rr`) tyre temperatures in Celsius, pressure, wear, load, grip, brake temperature, ride height, suspension and surface type. Files written by an older recorder are read back with these channels as nulls, so they never need rewriting.
+
 ## Pace benchmarks
 
-The Benchmarks tab places your laps against community reference times (`pace_reference` table). The GT3 patch 1.4 set in `src/lmu_agent/references/gt3_patch_1.4.csv` is loaded the first time the database is created. To add another class or a newer patch, write a CSV with the same columns and run `lmu benchmarks import FILE.csv`:
+The Benchmarks tab places your laps against community reference times (`pace_reference` table). The bundled set in `src/lmu_agent/references/pace_references.csv` covers GT3, Hypercar, LMP2 (WEC spec), LMP2 ELMS and LMP3 on 36 layouts, taken from the first tab of the community lap time sheet (edition of 22 December 2026). It is loaded when the database is created and loaded again when the code ships a newer edition (`REFERENCES_EDITION` in `benchmarks.py`); times are refreshed and circuit names chosen by hand are kept. To add another class or your own times, write a CSV with the same columns and run `lmu benchmarks import FILE.csv`:
 
 ```csv
 car_class,track,game_track,patch,hotlap_avg,alien,fastest_car,fastest
 GT3,Imola,Autodromo Enzo e Dino Ferrari,1.4+,1:41.87,1:42.38,Corvette Z06 (v1.42),1:41.77
 ```
 
-Rows are matched on `car_class` and `track`, so re-importing updates them. Times are `m:ss.cc`. `game_track` is the circuit name as the game reports it; leave it blank to keep the value already set. `car_class` must equal the class of your cars in the sessions list. The 101% to 107% columns are computed from `alien`.
+Rows are matched on `car_class` and `track`, so re-importing updates them. Times are `m:ss.cc`. `game_track` is the circuit name as the game reports it; leave it blank to keep the value already set. Class names are normalised, so the game's `Hyper` and the sheet's `LMH` both mean Hypercar, `LMP2_ELMS` means LMP2 ELMS and `LMP2 WEC` means LMP2. Any other class must be spelled as in the sessions list. The 101% to 107% columns are computed from `alien`.
 
 ## Querying with DuckDB
 

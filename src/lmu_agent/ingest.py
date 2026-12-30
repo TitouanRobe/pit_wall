@@ -8,17 +8,22 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
 from . import db
 from .config import DATA_DIR, SAMPLE_HZ
 from .grid import build_grid
-from .parquet_io import GRID_SCHEMA, RAW_SCHEMA, read_parquet, write_parquet
+from .parquet_io import GRID_SCHEMA, RAW_SCHEMA, conform_raw, read_parquet, write_parquet
 from .quality import check_session
 from .track import build_reference, freeze_corners, save_reference
 
 log = logging.getLogger(__name__)
+
+STOP_SPEED_KMH = 1.0
+MIN_STOP_S = 1.0
+MAX_STOP_STEP_S = 0.5
 
 
 def slugify(name: str) -> str:
@@ -72,6 +77,11 @@ class LapRecord:
     wear: tuple[float, float, float, float] | None = None
     tl_steps: int | None = None
     tl_total: int | None = None
+    air_temp: float | None = None
+    track_temp: float | None = None
+    wetness: float | None = None
+    raining: float | None = None
+    track_grip: int | None = None
 
 
 def _relative_paths(meta: SessionMeta) -> tuple[str, str]:
@@ -85,12 +95,87 @@ def _relative_paths(meta: SessionMeta) -> tuple[str, str]:
 
 
 def _sorted_raw(raw: pa.Table) -> pa.Table:
-    return raw.select(RAW_SCHEMA.names).cast(RAW_SCHEMA).sort_by([("lap_number", "ascending"), ("session_t_s", "ascending")])
+    return conform_raw(raw).sort_by([("lap_number", "ascending"), ("session_t_s", "ascending")])
 
 
 def _max_speed_by_lap(raw: pa.Table) -> dict[int, float]:
     grouped = raw.group_by("lap_number").aggregate([("speed_kmh", "max")])
     return dict(zip(grouped.column("lap_number").to_pylist(), grouped.column("speed_kmh_max").to_pylist()))
+
+
+@dataclass
+class LapKind:
+    kind: str
+    started_in_pits: bool
+    entered_pits: bool
+    stop_ms: int | None
+
+
+def classify_laps(raw: pa.Table) -> dict[int, LapKind]:
+    """Pit lane use over the whole lap, not only at the line. Entering the pit lane makes an in lap,
+    a stop in the box a pit lap, and going in and out within the lap without stopping a drive-through.
+    Expects the raw sorted by lap then time."""
+    if not raw.num_rows:
+        return {}
+    laps = raw.column("lap_number").to_numpy()
+    pits = raw.column("in_pits").to_numpy(zero_copy_only=False).astype(bool)
+    t = raw.column("session_t_s").to_numpy().astype(np.float64)
+    dt = np.clip(np.diff(t, append=t[-1]), 0.0, MAX_STOP_STEP_S)
+    stopped = pits & (raw.column("speed_kmh").to_numpy() < STOP_SPEED_KMH)
+
+    entered, exited = set(), set()
+    for i in np.flatnonzero(pits[1:] != pits[:-1]) + 1:
+        if pits[i]:
+            entered.add(int(laps[i - 1]))
+        else:
+            exited.add(int(laps[i]))
+
+    first = int(laps[0])
+    kinds = {}
+    for n in np.unique(laps).tolist():
+        own = laps == n
+        started = bool(pits[own][0])
+        stop_s = float(dt[own & stopped].sum())
+        leaving_the_box = n == first and started and n not in entered
+        if stop_s >= MIN_STOP_S and not leaving_the_box:
+            kind = "pit"
+        elif n in entered and n in exited and not started:
+            kind = "drive_through"
+        elif n in entered:
+            kind = "in"
+        elif started:
+            kind = "out"
+        else:
+            kind = "flying"
+        kinds[n] = LapKind(kind, started, n in entered, round(stop_s * 1000) if kind == "pit" else None)
+    return kinds
+
+
+TYRE_WHEELS = ("fl", "fr", "rl", "rr")
+
+
+def tyre_state_by_lap(raw: pa.Table) -> dict[int, dict[str, float]]:
+    """Mean tread centre temperature and pressure per wheel over the on-track part of each lap.
+    Raw files older than schema v2 have no tyre channel and give nothing."""
+    laps = raw.column("lap_number").to_numpy()
+    on_track = ~raw.column("in_pits").to_numpy(zero_copy_only=False).astype(bool)
+    channels = {}
+    for w in TYRE_WHEELS:
+        for out, name in ((f"tyre_temp_{w}", f"tyre_temp_c_c_{w}"), (f"tyre_pressure_{w}", f"tyre_pressure_kpa_{w}")):
+            values = raw.column(name).cast(pa.float64()).to_numpy(zero_copy_only=False)
+            channels[out] = np.where(values > 0, values, np.nan)
+    state: dict[int, dict[str, float]] = {}
+    for n in np.unique(laps).tolist():
+        own = (laps == n) & on_track
+        row = {}
+        for out, values in channels.items():
+            picked = values[own]
+            picked = picked[~np.isnan(picked)]
+            if picked.size:
+                row[out] = round(float(picked.mean()), 1)
+        if row:
+            state[int(n)] = row
+    return state
 
 
 def persist_session(meta: SessionMeta, raw: pa.Table, laps: list[LapRecord]) -> int:
@@ -118,6 +203,8 @@ def persist_session(meta: SessionMeta, raw: pa.Table, laps: list[LapRecord]) -> 
         log.warning("quality: %s", w["message"])
 
     max_speed = _max_speed_by_lap(raw)
+    kinds = classify_laps(raw)
+    tyres = tyre_state_by_lap(raw)
     with db.connection() as conn:
         track_id = db.upsert_track(conn, meta.track_slug, meta.track_name, meta.track_length_m)
         car_id = db.upsert_car(conn, meta.car_slug, meta.car_name, meta.car_class)
@@ -141,6 +228,9 @@ def persist_session(meta: SessionMeta, raw: pa.Table, laps: list[LapRecord]) -> 
             "tl_steps_per_penalty": meta.tl_steps_per_penalty,
         })
         for lap in sorted(by_number.values(), key=lambda l: l.lap_number):
+            kind = kinds.get(lap.lap_number)
+            if kind:
+                lap.is_out_lap, lap.is_in_lap = kind.started_in_pits, kind.entered_pits
             db.insert_row(conn, "lap", {
                 "session_id": session_id,
                 "lap_number": lap.lap_number,
@@ -151,6 +241,8 @@ def persist_session(meta: SessionMeta, raw: pa.Table, laps: list[LapRecord]) -> 
                 "valid": int(lap.valid),
                 "is_out_lap": int(lap.is_out_lap),
                 "is_in_lap": int(lap.is_in_lap),
+                "lap_kind": kind.kind if kind else None,
+                "pit_stop_ms": kind.stop_ms if kind else None,
                 "in_grid": int(lap.lap_number in grid.lap_times_s),
                 "fuel_used": lap.fuel_used,
                 "max_speed": max_speed.get(lap.lap_number),
@@ -162,6 +254,12 @@ def persist_session(meta: SessionMeta, raw: pa.Table, laps: list[LapRecord]) -> 
                 **dict(zip(("wear_fl", "wear_fr", "wear_rl", "wear_rr"), lap.wear or (None,) * 4)),
                 "tl_steps": lap.tl_steps,
                 "tl_total": lap.tl_total,
+                "air_temp": lap.air_temp,
+                "track_temp": lap.track_temp,
+                "wetness": lap.wetness,
+                "raining": lap.raining,
+                "track_grip": lap.track_grip,
+                **tyres.get(lap.lap_number, {}),
             })
         refresh_track_reference(conn, track_id)
     return session_id
@@ -210,6 +308,15 @@ def rebuild_derived(redetect_corners: bool = False) -> int:
             conn.execute("UPDATE lap SET in_grid = 0 WHERE session_id = ?", (row["id"],))
             for n in grid.lap_times_s:
                 conn.execute("UPDATE lap SET in_grid = 1 WHERE session_id = ? AND lap_number = ?", (row["id"], n))
+            conformed = _sorted_raw(raw)
+            for n, kind in classify_laps(conformed).items():
+                conn.execute(
+                    "UPDATE lap SET is_out_lap = ?, is_in_lap = ?, lap_kind = ?, pit_stop_ms = ? WHERE session_id = ? AND lap_number = ?",
+                    (int(kind.started_in_pits), int(kind.entered_pits), kind.kind, kind.stop_ms, row["id"], n),
+                )
+            for n, values in tyre_state_by_lap(conformed).items():
+                sets = ", ".join(f"{k} = ?" for k in values)
+                conn.execute(f"UPDATE lap SET {sets} WHERE session_id = ? AND lap_number = ?", (*values.values(), row["id"], n))
         for (track_id,) in conn.execute("SELECT id FROM track").fetchall():
             refresh_track_reference(conn, track_id)
     return len(sessions)

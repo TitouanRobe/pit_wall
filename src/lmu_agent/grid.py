@@ -56,7 +56,8 @@ def _extended_lap(cols: dict[str, np.ndarray], lap_number: int, length: float) -
 
 def build_grid(raw: pa.Table, track_length_m: float) -> GridResult:
     s = grid_axis(track_length_m)
-    cols = {name: raw.column(name).to_numpy(zero_copy_only=False) for name in raw.column_names}
+    names = ["session_t_s", "lap_number", "lap_dist_m", *LINEAR, *NEAREST]
+    cols = {name: raw.column(name).to_numpy(zero_copy_only=False) for name in names}
     chunks: list[dict[str, np.ndarray]] = []
     lap_times: dict[int, float] = {}
 

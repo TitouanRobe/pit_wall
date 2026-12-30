@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import __version__, analysis, benchmarks, db
+from . import __version__, analysis, benchmarks, db, lab, opponents
 from .config import WEB_DIST
 from .ingest import delete_session, set_hidden
 
@@ -103,6 +103,52 @@ def get_benchmarks(conn: Conn) -> dict:
     return benchmarks.overview(conn)
 
 
+class ReferencePatch(BaseModel):
+    game_track: str | None
+
+
+@app.patch("/api/benchmarks/references/{reference_id}", status_code=204)
+def patch_reference(reference_id: int, patch: ReferencePatch, conn: Conn) -> None:
+    if not benchmarks.assign_game_track(conn, reference_id, patch.game_track):
+        raise HTTPException(404, f"Reference {reference_id} not found.")
+
+
+@app.get("/api/lab/sessions/{session_id}")
+def lab_session(session_id: int, conn: Conn, lap: int | None = None) -> dict:
+    try:
+        return lab.lab_session(conn, session_id, lap)
+    except analysis.NotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@app.get("/api/opponents/captures")
+def opponents_captures() -> list[dict]:
+    return opponents.list_captures()
+
+
+@app.get("/api/opponents/captures/{capture_id}")
+def opponents_capture(capture_id: str) -> dict:
+    try:
+        return opponents.capture_detail(capture_id)
+    except opponents.NotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@app.get("/api/opponents/captures/{capture_id}/traces")
+def opponents_traces(capture_id: str, laps: str) -> dict:
+    """`laps` lists car:lap pairs, e.g. `12:3,40:5`."""
+    try:
+        picks = [tuple(int(x) for x in pair.split(":")) for pair in laps.split(",") if pair]
+    except ValueError as exc:
+        raise HTTPException(422, "laps must look like 12:3,40:5") from exc
+    if not picks or len(picks) > 6 or any(len(p) != 2 for p in picks):
+        raise HTTPException(422, "Pick between 1 and 6 laps as car:lap pairs.")
+    try:
+        return opponents.lap_traces(capture_id, picks)
+    except opponents.NotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
 @app.get("/api/compare")
 def compare(ref: int, cmp: int, conn: Conn) -> dict:
     try:
@@ -118,5 +164,7 @@ if WEB_DIST.exists():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str) -> FileResponse:
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(404, f"Unknown API route /{path}.")
         target = WEB_DIST / path
         return FileResponse(target if path and target.is_file() else WEB_DIST / "index.html")

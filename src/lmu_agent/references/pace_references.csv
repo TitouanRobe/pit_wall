@@ -1,0 +1,181 @@
+car_class,track,game_track,patch,hotlap_avg,alien,fastest_car,fastest
+GT3,Bahrain (wec),,1.4+,1:58.27,1:58.86,Lamborghini Huracan EVO II (v1.5),1:58.09
+GT3,Bahrain (endurance),,1.4+,2:25.27,2:26.00,Mercedes-AMG (v1.5),2:24.98
+GT3,Bahrain (outer),,1.5+,1:11.75,1:12.11,Porsche 992 (v1.5),1:11.67
+GT3,Bahrain (paddock),,1.4+,1:20.62,1:21.02,Mercedes-AMG (v1.5),1:20.51
+GT3,Barcelona,Circuit de Barcelona,1.5+,1:40.30,1:40.81,Ferrari 296 (v1.5),1:40.16
+GT3,Circuit de la Sarthe,,1.4+,3:53.39,3:54.55,Ferrari 296 (v1.5),3:52.84
+GT3,Circuit de la Sarthe (straight),,1.4+,3:38.20,3:39.29,Mercedes-AMG (v1.43),3:37.91
+GT3,COTA,,1.4+,2:05.39,2:06.01,Porsche 992 (v1.43),2:05.30
+GT3,COTA (national),,1.4+,1:29.98,1:30.43,Corvette Z06 (v1.43),1:29.73
+GT3,Daytona,Daytona International Speedway Road Course,1.4+,1:44.58,1:45.10,Lexus RC F (v1.5),1:44.40
+GT3,Fuji (chicane),Fuji Speedway,1.4+,1:39.62,1:40.12,Lamborghini Huracan EVO II (v1.43),1:39.50
+GT3,Fuji (classic),,1.4+,1:35.74,1:36.21,Porsche 992 (v1.43),1:35.62
+GT3,Imola,Autodromo Enzo e Dino Ferrari,1.4+,1:41.78,1:42.29,Porsche 992 (v1.43),1:41.59
+GT3,Indianapolis,,1.5+,1:23.64,1:24.05,Ford Mustang (v1.5),1:23.47
+GT3,Interlagos,Autódromo José Carlos Pace,1.5+,1:33.14,1:33.61,BMW M4 (v1.5),1:33.08
+GT3,Laguna Seca,,1.4+,1:21.42,1:21.82,Ferrari 296 (v1.43),1:21.22
+GT3,Long Beach,,1.4+,1:18.37,1:18.77,Corvette Z06 (v1.43),1:18.21
+GT3,Monza,Autodromo Nazionale Monza,1.5+,1:48.27,1:48.81,Mercedes-AMG (v1.5),1:48.08
+GT3,Monza (curvagrande),,1.4+,1:38.69,1:39.18,BMW M4 (v1.5),1:38.51
+GT3,Paul Ricard,,1.4+,2:02.97,2:03.58,Lamborghini Huracan EVO II (v1.43),2:02.68
+GT3,Paul Ricard (1A),,1.5+,1:49.78,1:50.33,BMW M4 (v1.5),1:49.67
+GT3,Paul Ricard (1A v2),,1.4+,1:54.95,1:55.52,Lexus RC F (v1.43),1:54.79
+GT3,Paul Ricard (1A v2 short),,1.4+,1:45.59,1:46.12,Lamborghini Huracan EVO II (v1.41),1:45.29
+GT3,Paul Ricard (3A),,1.4+,1:19.16,1:19.55,BMW M4 (v1.5),1:18.99
+GT3,Portimao,Algarve International Circuit,1.4+,1:42.94,1:43.45,Mercedes-AMG (v1.5),1:42.70
+GT3,Qatar,,1.4+,1:53.84,1:54.41,Corvette Z06 (v1.43),1:53.67
+GT3,Qatar (short),,1.4+,1:08.65,1:09.00,BMW M4 (v1.5),1:08.49
+GT3,Road Atlanta,Michelin Raceway Road Atlanta,1.4+,1:17.94,1:18.33,Mercedes-AMG (v1.5),1:17.78
+GT3,Silverstone (GP),,1.4+,1:57.65,1:58.23,Corvette Z06 (v1.43),1:57.53
+GT3,Silverstone (National),,1.4+,0:52.75,0:53.02,Lamborghini Huracan EVO II (v1.43),0:52.62
+GT3,Silverstone (International),,1.4+,1:00.89,1:01.19,Corvette Z06 (v1.43),1:00.77
+GT3,Sebring,Sebring International Raceway,1.4+,1:59.70,2:00.30,Ford Mustang (v1.43),1:59.58
+GT3,Sebring (school),,1.4+,1:02.50,1:02.82,Porsche 992 (v1.43),1:02.36
+GT3,Spa,Circuit de Spa-Francorchamps,1.5+,2:16.85,2:17.54,McLaren 720s EVO (v1.5),2:16.73
+GT3,Watkins Glen,Watkins Glen International,1.5+,1:44.34,1:44.86,Porsche 992 (v1.5),1:44.21
+GT3,Watkins Glen (short),,1.5+,1:07.64,1:07.98,Porsche 992 (v1.5),1:07.47
+Hypercar,Bahrain (wec),,1.4+,1:44.65,1:45.18,Cadillac V-Series.R (v1.5),1:44.55
+Hypercar,Bahrain (endurance),,1.4+,2:09.79,2:10.44,Ferrari 499P (v1.41),2:09.53
+Hypercar,Bahrain (outer),,1.5+,1:03.63,1:03.95,Cadillac V-Series.R (v1.5),1:03.45
+Hypercar,Bahrain (paddock),,1.4+,1:11.14,1:11.50,Cadillac V-Series.R (v1.43),1:10.97
+Hypercar,Barcelona,Circuit de Barcelona,1.5+,1:28.12,1:28.56,Isotta Fraschini Tipo 6 (v1.5),1:27.90
+Hypercar,Circuit de la Sarthe,,1.5+,3:22.11,3:23.12,Peugeot 9x8 EVO (v1.5),3:21.80
+Hypercar,Circuit de la Sarthe (straight),,1.4+,3:08.76,3:09.70,Peugeot 9x8 EVO (v1.43),3:08.41
+Hypercar,COTA,,1.4+,1:51.36,1:51.92,Lamborghini SC63 (v1.43),1:51.11
+Hypercar,COTA (national),,1.4+,1:20.24,1:20.64,Genesis GMR-001 (v1.43),1:20.00
+Hypercar,Daytona,Daytona International Speedway Road Course,1.5+,1:32.15,1:32.61,Toyota TR010 (v1.5),1:32.00
+Hypercar,Fuji (chicane),Fuji Speedway,1.4+,1:27.74,1:28.18,Cadillac V-Series.R (v1.43),1:27.58
+Hypercar,Fuji (classic),,1.4+,1:23.94,1:24.36,Cadillac V-Series.R (v1.43),1:23.75
+Hypercar,Imola,Autodromo Enzo e Dino Ferrari,1.5+,1:29.18,1:29.63,Porsche 963 (v1.5),1:29.07
+Hypercar,Indianapolis,,1.5+,1:14.80,1:15.18,Genesis GMR-001 (v1.5),1:14.71
+Hypercar,Interlagos,Autódromo José Carlos Pace,1.5+,1:22.04,1:22.45,Lamborghini SC63 (v1.5),1:21.92
+Hypercar,Laguna Seca,,1.4+,1:12.29,1:12.65,Lamborghini SC63 (v1.43),1:12.10
+Hypercar,Long Beach,,1.4+,1:10.54,1:10.89,Genesis GMR-001 (v1.43),1:10.31
+Hypercar,Monza,Autodromo Nazionale Monza,1.5+,1:34.22,1:34.69,Cadillac V-Series.R (v1.5),1:34.09
+Hypercar,Monza (curvagrande),,1.5+,1:25.49,1:25.91,Peugeot 9x8 (wingless) (v1.5),1:25.36
+Hypercar,Paul Ricard,,1.4+,1:48.03,1:48.57,Lamborghini SC63 (v1.43),1:47.77
+Hypercar,Paul Ricard (1A),,1.4+,1:35.94,1:36.42,BMW M Hybrid V8 (v1.43),1:35.82
+Hypercar,Paul Ricard (1A v2),,1.4+,1:40.70,1:41.20,Genesis GMR-001 (v1.43),1:40.49
+Hypercar,Paul Ricard (1A v2 short),,1.4+,1:33.23,1:33.70,Cadillac V-Series.R (v1.41),1:33.06
+Hypercar,Paul Ricard (3A),,1.4+,1:09.74,1:10.09,Alpine A424 (v1.43),1:09.51
+Hypercar,Portimao,Algarve International Circuit,1.4+,1:30.60,1:31.05,Genesis GMR-001 (v1.43),1:30.30
+Hypercar,Qatar,,1.4+,1:39.15,1:39.64,Isotta Fraschini Tipo 6 (v1.43),1:38.90
+Hypercar,Qatar (short),,1.4+,0:59.33,0:59.63,Alpine A424 (v1.43),0:59.12
+Hypercar,Road Atlanta,Michelin Raceway Road Atlanta,1.4+,1:08.89,1:09.23,Isotta Fraschini Tipo 6 (v1.43),1:08.57
+Hypercar,Silverstone (GP),,1.4+,1:41.91,1:42.42,Isotta Fraschini Tipo 6 (v1.43),1:41.75
+Hypercar,Silverstone (National),,1.4+,0:46.00,0:46.23,Isotta Fraschini Tipo 6 (v1.42),0:45.90
+Hypercar,Silverstone (International),,1.4+,0:53.30,0:53.57,Cadillac V-Series.R (v1.41),0:53.22
+Hypercar,Sebring,Sebring International Raceway,1.5+,1:45.10,1:45.62,Ferrari 499P (v1.5),1:44.89
+Hypercar,Sebring (school),,1.4+,0:55.14,0:55.42,Ferrari 499P (v1.43),0:55.00
+Hypercar,Spa,Circuit de Spa-Francorchamps,1.4+,1:59.33,1:59.92,Cadillac V-Series.R (v1.43),1:59.26
+Hypercar,Watkins Glen,Watkins Glen International,1.5+,1:31.35,1:31.80,Isotta Fraschini Tipo 6 (v1.5),1:31.09
+Hypercar,Watkins Glen (short),,1.5+,0:58.54,0:58.83,Aston Martin Valkyrie (v1.5),0:58.28
+LMP2,Bahrain (wec),,1.4+,1:49.49,1:50.03,Oreca WEC (v1.43),1:49.49
+LMP2,Bahrain (endurance),,1.4+,2:14.82,2:15.50,Oreca WEC (v1.41),2:14.82
+LMP2,Bahrain (outer),,1.4+,1:06.83,1:07.16,Oreca WEC (v1.41),1:06.83
+LMP2,Bahrain (paddock),,1.4+,1:14.31,1:14.68,Oreca WEC (v1.41),1:14.31
+LMP2,Barcelona,Circuit de Barcelona,1.4+,1:30.91,1:31.36,Oreca WEC (v1.43),1:30.91
+LMP2,Circuit de la Sarthe,,1.4+,3:32.31,3:33.38,Oreca WEC (v1.43),3:32.31
+LMP2,Circuit de la Sarthe (straight),,1.4+,3:17.71,3:18.70,Oreca WEC (v1.41),3:17.71
+LMP2,COTA,,1.4+,1:55.37,1:55.94,Oreca WEC (v1.43),1:55.37
+LMP2,COTA (national),,1.4+,1:23.50,1:23.92,Oreca WEC (v1.41),1:23.50
+LMP2,Daytona,Daytona International Speedway Road Course,1.4+,1:37.06,1:37.55,Oreca WEC (v1.43),1:37.06
+LMP2,Fuji (chicane),Fuji Speedway,1.4+,1:31.21,1:31.67,Oreca WEC (v1.43),1:31.21
+LMP2,Fuji (classic),,1.4+,1:27.08,1:27.51,Oreca WEC (v1.41),1:27.08
+LMP2,Imola,Autodromo Enzo e Dino Ferrari,1.4+,1:33.93,1:34.40,Oreca WEC (v1.41),1:33.93
+LMP2,Indianapolis,,1.5+,1:17.14,1:17.53,Oreca WEC (v1.5),1:17.14
+LMP2,Interlagos,Autódromo José Carlos Pace,1.4+,1:25.62,1:26.05,Oreca WEC (v1.43),1:25.62
+LMP2,Laguna Seca,,1.4+,1:13.91,1:14.28,Oreca WEC (v1.4),1:13.91
+LMP2,Long Beach,,1.4+,1:13.09,1:13.45,Oreca WEC (v1.42),1:13.09
+LMP2,Monza,Autodromo Nazionale Monza,1.4+,1:39.09,1:39.59,Oreca WEC (v1.4),1:39.09
+LMP2,Monza (curvagrande),,1.4+,1:30.04,1:30.49,Oreca WEC (v1.4),1:30.04
+LMP2,Paul Ricard,,1.4+,1:52.80,1:53.37,Oreca WEC (v1.43),1:52.80
+LMP2,Paul Ricard (1A),,1.4+,1:40.11,1:40.61,Oreca WEC (v1.41),1:40.11
+LMP2,Paul Ricard (1A v2),,1.4+,1:44.76,1:45.29,Oreca WEC (v1.41),1:44.76
+LMP2,Paul Ricard (1A v2 short),,1.4+,1:37.70,1:38.19,Oreca WEC (v1.41),1:37.70
+LMP2,Paul Ricard (3A),,1.4+,1:12.82,1:13.18,Oreca WEC (v1.41),1:12.82
+LMP2,Portimao,Algarve International Circuit,1.4+,1:34.30,1:34.77,Oreca WEC (v1.43),1:34.30
+LMP2,Qatar,,1.4+,1:42.61,1:43.12,Oreca WEC (v1.41),1:42.61
+LMP2,Qatar (short),,1.4+,1:01.65,1:01.96,Oreca WEC (v1.42),1:01.65
+LMP2,Road Atlanta,Michelin Raceway Road Atlanta,1.4+,1:10.25,1:10.60,Oreca WEC (v1.43),1:10.25
+LMP2,Silverstone (GP),,1.4+,1:46.35,1:46.88,Oreca WEC (v1.41),1:46.35
+LMP2,Silverstone (National),,1.4+,0:47.86,0:48.10,Oreca WEC (v1.43),0:47.86
+LMP2,Silverstone (International),,1.4+,0:55.27,0:55.55,Oreca WEC (v1.41),0:55.27
+LMP2,Sebring,Sebring International Raceway,1.4+,1:49.29,1:49.83,Oreca WEC (v1.43),1:49.29
+LMP2,Sebring (school),,1.4+,0:56.98,0:57.26,Oreca WEC (v1.41),0:56.98
+LMP2,Spa,Circuit de Spa-Francorchamps,1.4+,2:04.97,2:05.60,Oreca WEC (v1.4),2:04.97
+LMP2,Watkins Glen,Watkins Glen International,1.5+,1:34.15,1:34.62,Oreca WEC (v1.5),1:34.15
+LMP2,Watkins Glen (short),,1.5+,1:00.97,1:01.27,Oreca WEC (v1.5),1:00.97
+LMP2 ELMS,Bahrain (wec),,1.4+,1:45.18,1:45.70,Oreca ELMS (v1.43),1:45.18
+LMP2 ELMS,Bahrain (endurance),,1.4+,2:10.47,2:11.13,Oreca ELMS (v1.4),2:10.47
+LMP2 ELMS,Bahrain (outer),,1.5+,1:03.64,1:03.96,Oreca ELMS (v1.5),1:03.64
+LMP2 ELMS,Bahrain (paddock),,1.4+,1:11.98,1:12.34,Oreca ELMS (v1.4),1:11.98
+LMP2 ELMS,Barcelona,Circuit de Barcelona,1.4+,1:27.32,1:27.76,Oreca ELMS (v1.4),1:27.32
+LMP2 ELMS,Circuit de la Sarthe,,1.4+,3:23.52,3:24.54,Oreca ELMS (v1.43),3:23.52
+LMP2 ELMS,Circuit de la Sarthe (straight),,1.4+,3:09.84,3:10.79,Oreca ELMS (v1.41),3:09.84
+LMP2 ELMS,COTA,,1.4+,1:51.24,1:51.80,Oreca ELMS (v1.43),1:51.24
+LMP2 ELMS,COTA (national),,1.4+,1:20.37,1:20.78,Oreca ELMS (v1.4),1:20.37
+LMP2 ELMS,Daytona,Daytona International Speedway Road Course,1.4+,1:33.41,1:33.87,Oreca ELMS (v1.43),1:33.41
+LMP2 ELMS,Fuji (chicane),Fuji Speedway,1.4+,1:28.32,1:28.77,Oreca ELMS (v1.43),1:28.32
+LMP2 ELMS,Fuji (classic),,1.4+,1:24.41,1:24.84,Oreca ELMS (v1.41),1:24.41
+LMP2 ELMS,Imola,Autodromo Enzo e Dino Ferrari,1.4+,1:30.00,1:30.45,Oreca ELMS (v1.43),1:30.00
+LMP2 ELMS,Indianapolis,,1.5+,1:14.74,1:15.12,Oreca ELMS (v1.5),1:14.74
+LMP2 ELMS,Interlagos,Autódromo José Carlos Pace,1.4+,1:22.59,1:23.01,Oreca ELMS (v1.4),1:22.59
+LMP2 ELMS,Laguna Seca,,1.4+,1:11.77,1:12.13,Oreca ELMS (v1.4),1:11.77
+LMP2 ELMS,Long Beach,,1.4+,1:11.57,1:11.93,Oreca ELMS (v1.43),1:11.57
+LMP2 ELMS,Monza,Autodromo Nazionale Monza,1.4+,1:35.58,1:36.06,Oreca ELMS (v1.4),1:35.58
+LMP2 ELMS,Monza (curvagrande),,1.4+,1:26.94,1:27.37,Oreca ELMS (v1.41),1:26.94
+LMP2 ELMS,Paul Ricard,,1.4+,1:48.64,1:49.19,Oreca ELMS (v1.43),1:48.64
+LMP2 ELMS,Paul Ricard (1A),,1.4+,1:37.29,1:37.77,Oreca ELMS (v1.41),1:37.29
+LMP2 ELMS,Paul Ricard (1A v2),,1.4+,1:41.25,1:41.75,Oreca ELMS (v1.42),1:41.25
+LMP2 ELMS,Paul Ricard (1A v2 short),,1.4+,1:34.71,1:35.19,Oreca ELMS (v1.4),1:34.71
+LMP2 ELMS,Paul Ricard (3A),,1.4+,1:10.20,1:10.55,Oreca ELMS (v1.4),1:10.20
+LMP2 ELMS,Portimao,Algarve International Circuit,1.4+,1:31.35,1:31.81,Oreca ELMS (v1.43),1:31.35
+LMP2 ELMS,Qatar,,1.4+,1:38.20,1:38.69,Oreca ELMS (v1.41),1:38.20
+LMP2 ELMS,Qatar (short),,1.4+,0:59.03,0:59.33,Oreca ELMS (v1.42),0:59.03
+LMP2 ELMS,Road Atlanta,Michelin Raceway Road Atlanta,1.4+,1:08.04,1:08.38,Oreca ELMS (v1.42),1:08.04
+LMP2 ELMS,Silverstone (GP),,1.4+,1:41.59,1:42.10,Oreca ELMS (v1.42),1:41.59
+LMP2 ELMS,Silverstone (National),,1.4+,0:46.06,0:46.29,Oreca ELMS (v1.43),0:46.06
+LMP2 ELMS,Silverstone (International),,1.4+,0:53.03,0:53.30,Oreca ELMS (v1.4),0:53.03
+LMP2 ELMS,Sebring,Sebring International Raceway,1.4+,1:45.00,1:45.52,Oreca ELMS (v1.43),1:45.00
+LMP2 ELMS,Sebring (school),,1.4+,0:54.86,0:55.13,Oreca ELMS (v1.4),0:54.86
+LMP2 ELMS,Spa,Circuit de Spa-Francorchamps,1.4+,2:00.48,2:01.08,Oreca ELMS (v1.42),2:00.48
+LMP2 ELMS,Watkins Glen,Watkins Glen International,1.5+,1:31.13,1:31.58,Oreca ELMS (v1.5),1:31.13
+LMP2 ELMS,Watkins Glen (short),,1.5+,0:58.56,0:58.86,Oreca ELMS (v1.5),0:58.56
+LMP3,Bahrain (wec),,1.4+,1:52.85,1:53.42,Duqueine D09 (v1.43),1:52.68
+LMP3,Bahrain (endurance),,1.4+,2:18.90,2:19.60,Duqueine D09 (v1.41),2:18.76
+LMP3,Bahrain (outer),,1.5+,1:08.85,1:09.19,Ligier JS P325 (v1.5),1:08.82
+LMP3,Bahrain (paddock),,1.4+,1:16.82,1:17.21,Duqueine D09 (v1.43),1:16.70
+LMP3,Barcelona,Circuit de Barcelona,1.5+,1:33.86,1:34.32,Duqueine D09 (v1.5),1:33.67
+LMP3,Circuit de la Sarthe,,1.4+,3:42.00,3:43.11,Ligier JS P325 (v1.43),3:41.74
+LMP3,Circuit de la Sarthe (straight),,1.4+,3:28.32,3:29.36,Duqueine D09 (v1.41),3:28.04
+LMP3,COTA,,1.4+,1:59.13,1:59.72,Ginetta G61-LT-P3 EVO (v1.41),1:58.92
+LMP3,COTA (national),,1.4+,1:25.13,1:25.56,Duqueine D09 (v1.43),1:25.02
+LMP3,Daytona,Daytona International Speedway Road Course,1.5+,1:39.67,1:40.17,Duqueine D09 (v1.5),1:39.55
+LMP3,Fuji (chicane),Fuji Speedway,1.4+,1:34.11,1:34.58,Duqueine D09 (v1.41),1:33.98
+LMP3,Fuji (classic),,1.4+,1:30.10,1:30.55,Duqueine D09 (v1.43),1:29.84
+LMP3,Imola,Autodromo Enzo e Dino Ferrari,1.4+,1:36.80,1:37.28,Duqueine D09 (v1.43),1:36.71
+LMP3,Indianapolis,,1.5+,1:19.56,1:19.96,Ginetta G61-LT-P3 EVO (v1.5),1:19.48
+LMP3,Interlagos,Autódromo José Carlos Pace,1.4+,1:28.19,1:28.63,Ginetta G61-LT-P3 EVO (v1.43),1:28.01
+LMP3,Laguna Seca,,1.4+,1:17.45,1:17.84,Duqueine D09 (v1.42),1:17.28
+LMP3,Long Beach,,1.5+,1:14.94,1:15.31,Duqueine D09 (v1.5),1:14.89
+LMP3,Monza,Autodromo Nazionale Monza,1.4+,1:42.81,1:43.32,Duqueine D09 (v1.43),1:42.70
+LMP3,Monza (curvagrande),,1.4+,1:33.47,1:33.94,Ginetta G61-LT-P3 EVO (v1.43),1:33.34
+LMP3,Paul Ricard,,1.4+,1:56.30,1:56.88,Duqueine D09 (v1.41),1:56.08
+LMP3,Paul Ricard (1A),,1.5+,1:43.74,1:44.26,Duqueine D09 (v1.5),1:43.58
+LMP3,Paul Ricard (1A v2),,1.4+,1:48.57,1:49.11,Ginetta G61-LT-P3 EVO (v1.42),1:48.41
+LMP3,Paul Ricard (1A v2 short),,1.4+,1:40.45,1:40.95,Duqueine D09 (v1.41),1:40.29
+LMP3,Paul Ricard (3A),,1.4+,1:15.19,1:15.57,Duqueine D09 (v1.41),1:14.80
+LMP3,Portimao,Algarve International Circuit,1.4+,1:37.52,1:38.00,Ginetta G61-LT-P3 EVO (v1.43),1:37.39
+LMP3,Qatar,,1.4+,1:46.12,1:46.65,Duqueine D09 (v1.43),1:45.75
+LMP3,Qatar (short),,1.4+,1:04.44,1:04.76,Duqueine D09 (v1.42),1:04.31
+LMP3,Road Atlanta,Michelin Raceway Road Atlanta,1.5+,1:13.51,1:13.87,Ginetta G61-LT-P3 EVO (v1.5),1:13.39
+LMP3,Silverstone (GP),,1.4+,1:49.95,1:50.50,Duqueine D09 (v1.41),1:49.72
+LMP3,Silverstone (National),,1.4+,0:49.73,0:49.98,Duqueine D09 (v1.43),0:49.64
+LMP3,Silverstone (International),,1.4+,0:57.19,0:57.47,Duqueine D09 (v1.41),0:57.02
+LMP3,Sebring,Sebring International Raceway,1.4+,1:53.16,1:53.73,ADESS AD25 (v1.43),1:53.10
+LMP3,Sebring (school),,1.4+,0:58.96,0:59.25,Ligier JS P325 (v1.43),0:58.94
+LMP3,Spa,Circuit de Spa-Francorchamps,1.4+,2:09.72,2:10.37,Ginetta G61-LT-P3 EVO (v1.42),2:09.56
+LMP3,Watkins Glen,Watkins Glen International,1.5+,1:38.35,1:38.84,Duqueine D09 (v1.5),1:38.03
+LMP3,Watkins Glen (short),,1.5+,1:03.55,1:03.87,Duqueine D09 (v1.5),1:03.41

@@ -50,7 +50,18 @@ export type Lap = {
   tl_steps: number | null;
   tl_total: number | null;
   tl_points: number | null;
+  lap_kind: LapKind | null;
+  pit_stop_ms: number | null;
+  air_temp: number | null;
+  track_temp: number | null;
+  wetness: number | null;
+  raining: number | null;
+  track_grip: number | null;
+  tyre_temps: number[] | null;
+  tyre_pressures: number[] | null;
 };
+
+export type LapKind = "flying" | "out" | "in" | "pit" | "drive_through";
 
 export type QualityReport = {
   frames: number;
@@ -64,12 +75,36 @@ export type QualityReport = {
   warnings: { code: string; message: string }[];
 };
 
-export type RaceStats = {
+export type UsageStats = {
   fuel_per_lap: number | null;
   energy_per_lap: number | null;
+  track_limits_known: boolean;
   track_limit_steps: number;
   track_limit_points: number | null;
   steps_per_penalty: number | null;
+};
+
+export type CornerConsistency = {
+  index: number;
+  name: string;
+  laps: number;
+  best_s: number;
+  median_s: number;
+  stdev_s: number | null;
+  brake_sd_m: number | null;
+  min_speed_sd_kmh: number | null;
+  coast_s: number;
+  overlap_s: number;
+  transition_s: number | null;
+};
+
+export type RuleEvent = { kind: "track_limit" | "invalidated"; lap: number; s: number; steps: number; corner: string | null };
+
+export type RuleSummary = {
+  events: RuleEvent[];
+  corners: { index: number; name: string; steps: number; invalidations: number }[];
+  total_steps: number;
+  invalidations: number;
 };
 
 export type SessionDetail = {
@@ -100,7 +135,9 @@ export type SessionDetail = {
     mean_ms: number | null;
     stdev_ms: number | null;
     ideal: { time_ms: number; segments: { name: string; time_s: number; lap_number: number }[] } | null;
-    race: RaceStats | null;
+    usage: UsageStats | null;
+    corners: CornerConsistency[];
+    rules: RuleSummary | null;
   };
 };
 
@@ -141,6 +178,9 @@ export type CornerMetrics = {
   full_throttle_s: number | null;
   exit_speed_kmh: number;
   abs_s: number;
+  coast_s: number;
+  overlap_s: number;
+  transition_s: number | null;
 };
 
 export type CornerComparison = Corner & { ref: CornerMetrics; cmp: CornerMetrics; delta_s: number; insight: string };
@@ -259,3 +299,77 @@ export type DrivenTrack = {
 };
 
 export type Benchmarks = { tiers: Tier[]; references: PaceReference[]; driven: DrivenTrack[] };
+
+export type ChannelStatus = "live" | "constant" | "zero" | "missing";
+
+export type OpponentCapture = {
+  id: string;
+  track: string;
+  track_slug: string;
+  length_m: number;
+  session_type: string | null;
+  started_at: string;
+  updated_at: string | null;
+  server: string | null;
+  cars: number;
+  telemetry_cars: number;
+  live: boolean;
+};
+
+export type OpponentLap = { lap: number; time_ms: number; official: boolean; in_pits: boolean };
+
+export type Opponent = {
+  vid: number;
+  driver: string;
+  vehicle: string | null;
+  class: string | null;
+  is_player: boolean;
+  control: "player" | "ai" | "remote" | "replay" | "unknown";
+  laps: OpponentLap[];
+  best_ms: number | null;
+  scoring_rows: number;
+  scoring_hz: number | null;
+  telemetry: { rows: number; hz: number | null; inputs: boolean; steering: boolean; rpm: boolean; gear: boolean };
+};
+
+export type OpponentDetail = { capture: OpponentCapture; vehicles: Opponent[] };
+
+export type OpponentTrace = {
+  vid: number;
+  lap: number;
+  driver: string;
+  vehicle: string | null;
+  is_player: boolean;
+  time_ms: number;
+  source: "telemetry" | "scoring";
+  hz: number | null;
+  trace: Record<string, (number | null)[]>;
+};
+
+export type OpponentTraces = { track_slug: string; s: number[]; laps: OpponentTrace[] };
+
+export type LabSession = {
+  session: {
+    id: number;
+    started_at: string;
+    session_type: string | null;
+    track: string;
+    track_name: string;
+    length_m: number;
+    car_name: string;
+    class: string | null;
+  };
+  schema_version: number;
+  frames: number;
+  laps: { lap_number: number; lap_time_ms: number | null; lap_kind: LapKind | null; valid: number; in_grid: number }[];
+  lap_number: number;
+  trace: { s: number[]; channels: Record<string, (number | null)[]> };
+  inventory: { name: string; status: ChannelStatus; min: number | null; max: number | null }[];
+};
+
+export const setReferenceTrack =(referenceId: number, gameTrack: string | null) =>
+  apiFetch<void>(`/benchmarks/references/${referenceId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ game_track: gameTrack }),
+  });

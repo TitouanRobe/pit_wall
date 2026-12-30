@@ -3,12 +3,32 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 
 def _cmd_record(args: argparse.Namespace) -> None:
     from .recorder import record_forever
-    record_forever()
+    record_forever(opponents=args.opponents)
+
+
+def _cmd_autostart(args: argparse.Namespace) -> None:
+    from . import autostart
+    if args.action == "on":
+        entry = autostart.enable(args.opponents)
+        print(f"Recorder starts with Windows{' (with opponents capture)' if args.opponents else ''}.")
+        print(f"Startup entry: {entry}")
+        print(f"Log: {autostart.LOG_FILE}")
+    elif args.action == "off":
+        print("Autostart removed." if autostart.disable() else "Autostart was not enabled.")
+    else:
+        state = autostart.status()
+        if not state["enabled"]:
+            print("Autostart is off. Turn it on with: lmu autostart on")
+            return
+        print(f"Autostart is on{' with opponents capture' if state['opponents'] else ''}.")
+        print(f"Startup entry: {state['entry']}")
+        print(f"Log: {state['log']}")
 
 
 def _cmd_serve(args: argparse.Namespace) -> None:
@@ -70,7 +90,16 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="lmu", description="Le Mans Ultimate telemetry recorder and analysis.")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("record", help="Record every session while the game runs.").set_defaults(func=_cmd_record)
+    record = sub.add_parser("record", help="Record every session while the game runs.")
+    record.add_argument("--opponents", action="store_true",
+                        help="Experimental: also capture every other car in the session (Opponents tab).")
+    record.add_argument("--log-file", default=None, help="Write the log to this file instead of the console.")
+    record.set_defaults(func=_cmd_record)
+
+    auto = sub.add_parser("autostart", help="Start the recorder with Windows, in the background.")
+    auto.add_argument("action", choices=["on", "off", "status"])
+    auto.add_argument("--opponents", action="store_true", help="With 'on': also capture the other cars.")
+    auto.set_defaults(func=_cmd_autostart)
 
     serve = sub.add_parser("serve", help="Start the analysis web app.")
     serve.add_argument("--host", default="127.0.0.1")
@@ -97,7 +126,14 @@ def main(argv: list[str] | None = None) -> None:
     bench_import.set_defaults(func=_cmd_benchmarks_import)
 
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S")
+    log_file = getattr(args, "log_file", None)
+    if log_file:
+        Path(log_file).parent.mkdir(parents=True, exist_ok=True)
+        handler = RotatingFileHandler(log_file, maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(message)s", datefmt="%Y-%m-%d %H:%M:%S",
+                            handlers=[handler])
+    else:
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S")
     args.func(args)
 
 

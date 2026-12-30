@@ -1,8 +1,8 @@
-import { TextInput } from "@mantine/core";
+import { Select, TextInput } from "@mantine/core";
 import { motion } from "framer-motion";
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import type { Benchmarks, DrivenTrack, PaceReference, Placement, Tier, TierKey } from "../api";
+import { setReferenceTrack, type Benchmarks, type DrivenTrack, type PaceReference, type Placement, type Tier, type TierKey } from "../api";
 import { TierLadder, tierOf } from "../components/TierLadder";
 import { Chip, ErrorBlock, LoadingBlock, PageTitle, SectionTitle, SeriesSwatch, StatTile } from "../components/ui";
 import { dateTime, lapTime, sessionType } from "../lib/format";
@@ -15,6 +15,8 @@ const METRICS: { key: Metric; label: string; hint: string }[] = [
   { key: "best", label: "Best lap", hint: "fastest valid lap" },
   { key: "pace", label: "Race pace", hint: "median clean lap of a session" },
 ];
+
+const CLASS_ORDER = ["Hypercar", "LMP2", "LMP2 ELMS", "LMP3", "GT3"];
 
 const PCT_COLUMNS = [100, 101, 102, 103, 104, 105, 106, 107];
 
@@ -37,10 +39,22 @@ function TierBadge({ tiers, tier, size = "sm" }: { tiers: Tier[]; tier: TierKey 
   );
 }
 
-function MetricToggle({ value, onChange }: { value: Metric; onChange: (m: Metric) => void }) {
+function PillToggle<T extends string>({
+  label,
+  pill,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  pill: string;
+  options: { key: T; label: string; hint?: string }[];
+  value: T;
+  onChange: (key: T) => void;
+}) {
   return (
-    <div role="group" aria-label="Lap to benchmark" className="flex rounded-[6px] border border-line p-[3px]">
-      {METRICS.map((m) => {
+    <div role="group" aria-label={label} className="flex flex-wrap rounded-[6px] border border-line p-[3px]">
+      {options.map((m) => {
         const on = m.key === value;
         return (
           <button
@@ -49,11 +63,11 @@ function MetricToggle({ value, onChange }: { value: Metric; onChange: (m: Metric
             aria-pressed={on}
             title={m.hint}
             onClick={() => onChange(m.key)}
-            className={`relative rounded-[4px] px-4 py-1.5 font-display text-[13px] font-semibold uppercase tracking-[0.1em] transition-colors ${
+            className={`relative whitespace-nowrap rounded-[4px] px-4 py-1.5 font-display text-[13px] font-semibold uppercase tracking-[0.1em] transition-colors ${
               on ? "text-ink-950" : "text-mute hover:text-bone-dim"
             }`}
           >
-            {on && <motion.span layoutId="metric-pill" className="absolute inset-0 rounded-[4px] bg-signal" transition={{ duration: 0.18 }} />}
+            {on && <motion.span layoutId={pill} className="absolute inset-0 rounded-[4px] bg-signal" transition={{ duration: 0.18 }} />}
             <span className="relative">{m.label}</span>
           </button>
         );
@@ -125,19 +139,88 @@ function SessionRows({ tiers, driven }: { tiers: Tier[]; driven: DrivenTrack }) 
   );
 }
 
+function ReferencePicker({
+  driven,
+  references,
+  currentId,
+  onSaved,
+}: {
+  driven: DrivenTrack;
+  references: PaceReference[];
+  currentId?: number;
+  onSaved: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  const options = useMemo(
+    () =>
+      references
+        .filter((r) => r.car_class === driven.car_class)
+        .sort((a, b) => a.track.localeCompare(b.track))
+        .map((r) => ({ value: String(r.id), label: r.track, alien: r.alien_ms })),
+    [references, driven.car_class],
+  );
+  const alienOf = new Map(options.map((o) => [o.value, o.alien]));
+
+  if (!options.length) return <span className="text-[13px] text-mute">No {driven.car_class} reference available</span>;
+
+  const pick = async (value: string | null) => {
+    if (!value || Number(value) === currentId) return;
+    setSaving(true);
+    setError(undefined);
+    try {
+      await setReferenceTrack(Number(value), driven.track_name);
+      onSaved();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="w-full max-w-[280px]">
+      <Select
+        data={options}
+        value={currentId != null ? String(currentId) : null}
+        onChange={pick}
+        placeholder="Pick the reference layout"
+        aria-label={`Benchmark for ${driven.track_name}`}
+        searchable
+        allowDeselect={false}
+        disabled={saving}
+        size="xs"
+        maxDropdownHeight={300}
+        renderOption={({ option }) => (
+          <div className="flex w-full items-baseline justify-between gap-4">
+            <span>{option.label}</span>
+            <span className="num text-[12px] text-mute">{lapTime(alienOf.get(option.value) ?? null, 2)}</span>
+          </div>
+        )}
+      />
+      {error && <div className="mt-1.5 text-[12px] text-loss">{error}</div>}
+    </div>
+  );
+}
+
 function DrivenCard({
   tiers,
   driven,
   reference,
+  references,
   metric,
   index,
+  onChanged,
 }: {
   tiers: Tier[];
   driven: DrivenTrack;
   reference: PaceReference;
+  references: PaceReference[];
   metric: Metric;
   index: number;
+  onChanged: () => void;
 }) {
+  const [editing, setEditing] = useState(false);
   const palette = usePalette();
   const colors = useTierColors();
   const placement = driven[metric];
@@ -161,6 +244,26 @@ function DrivenCard({
             <Chip>{driven.car_class}</Chip>
             <Chip>Benchmark · {reference.track}</Chip>
           </div>
+          {editing ? (
+            <div className="mt-3 flex items-center gap-3">
+              <ReferencePicker
+                driven={driven}
+                references={references}
+                currentId={reference.id}
+                onSaved={() => {
+                  setEditing(false);
+                  onChanged();
+                }}
+              />
+              <button type="button" onClick={() => setEditing(false)} className="label shrink-0 hover:text-bone">
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setEditing(true)} className="label mt-3 hover:text-bone">
+              Change benchmark
+            </button>
+          )}
           <div className="mt-4 grid grid-cols-2 gap-4 text-[13px]">
             <div>
               <div className="label">Alien pace</div>
@@ -224,21 +327,24 @@ function DrivenCard({
   );
 }
 
-function Unmatched({ items }: { items: DrivenTrack[] }) {
+function Unmatched({ items, references, onChanged }: { items: DrivenTrack[]; references: PaceReference[]; onChanged: () => void }) {
   return (
     <div className="panel grain mt-6 px-6 py-5">
-      <div className="label mb-2">No benchmark matched</div>
-      <ul className="space-y-1.5 text-[14px] text-bone-dim">
+      <div className="label mb-1">No benchmark matched</div>
+      <p className="mb-4 text-[13px] text-mute">
+        The game names these circuits differently from the reference list. Pick the layout you drove, the link is kept when
+        references are reimported.
+      </p>
+      <ul className="divide-y divide-line/70">
         {items.map((d) => (
-          <li key={d.track + d.car_class}>
-            <span className="text-bone">{d.track_name}</span> <span className="text-mute">({d.car_class})</span>
+          <li key={d.track + d.car_class} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-2.5">
+            <span className="text-[14px]">
+              <span className="text-bone">{d.track_name}</span> <span className="text-mute">({d.car_class})</span>
+            </span>
+            <ReferencePicker driven={d} references={references} onSaved={onChanged} />
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-[13px] text-mute">
-        Set <code className="num text-bone-dim">game_track</code> in the <code className="num text-bone-dim">pace_reference</code> table
-        of <code className="num text-bone-dim">data/index.sqlite</code> to the circuit name shown here.
-      </p>
     </div>
   );
 }
@@ -248,33 +354,51 @@ function ReferenceTable({
   references,
   mine,
   metric,
+  classes,
+  initialClass,
 }: {
   tiers: Tier[];
   references: PaceReference[];
   mine: Map<number, DrivenTrack>;
   metric: Metric;
+  classes: string[];
+  initialClass: string;
 }) {
   const colors = useTierColors();
   const [query, setQuery] = useState("");
+  const [carClass, setCarClass] = useState(initialClass);
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return references.filter((r) => !q || `${r.track} ${r.game_track ?? ""}`.toLowerCase().includes(q));
-  }, [references, query]);
+    return references.filter(
+      (r) => r.car_class === carClass && (!q || `${r.track} ${r.game_track ?? ""}`.toLowerCase().includes(q)),
+    );
+  }, [references, query, carClass]);
   const columns = PCT_COLUMNS.map((pct) => ({ pct, tier: tierAt(tiers, pct) }));
-  const showClass = new Set(references.map((r) => r.car_class)).size > 1;
+  const patches = [...new Set(rows.map((r) => `patch ${r.patch}`))].sort();
 
   return (
     <>
       <SectionTitle
         aside={
-          <TextInput
-            aria-label="Filter circuits"
-            placeholder="Filter circuits"
-            value={query}
-            onChange={(e) => setQuery(e.currentTarget.value)}
-            size="xs"
-            w={220}
-          />
+          <div className="flex flex-wrap items-center gap-3">
+            {classes.length > 1 && (
+              <PillToggle
+                label="Car class"
+                pill="class-pill"
+                options={classes.map((c) => ({ key: c, label: c }))}
+                value={carClass}
+                onChange={setCarClass}
+              />
+            )}
+            <TextInput
+              aria-label="Filter circuits"
+              placeholder="Filter circuits"
+              value={query}
+              onChange={(e) => setQuery(e.currentTarget.value)}
+              size="xs"
+              w={220}
+            />
+          </div>
         }
       >
         Reference times
@@ -317,7 +441,6 @@ function ReferenceTable({
                 <tr key={r.id} className={`group border-b border-line/70 last:border-b-0 ${driven ? "bg-signal/[0.04]" : ""}`}>
                   <td className={`sticky left-0 z-10 whitespace-nowrap px-4 py-2.5 ${driven ? "bg-ink-850" : "bg-ink-900"}`}>
                     <span className={driven ? "font-semibold text-bone" : "text-bone"}>{r.track}</span>
-                    {showClass && <span className="ml-2 text-[12px] text-mute">{r.car_class}</span>}
                   </td>
                   <td className="num whitespace-nowrap px-3 py-2.5 text-right">
                     {you?.time_ms && you.tier ? (
@@ -348,7 +471,9 @@ function ReferenceTable({
             })}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={PCT_COLUMNS.length + 5} className="px-4 py-8 text-center text-mute">No circuit matches “{query}”.</td>
+                <td colSpan={PCT_COLUMNS.length + 5} className="px-4 py-8 text-center text-mute">
+                  {query ? `No ${carClass} circuit matches “${query}”.` : `No ${carClass} reference.`}
+                </td>
               </tr>
             )}
           </tbody>
@@ -356,14 +481,14 @@ function ReferenceTable({
       </div>
       <p className="mt-3 text-[12px] text-mute">
         Race pace tiers as a percentage of the Alien reference. A tier is reached by lapping at or under its time. Community
-        reference, {[...new Set(references.map((r) => `patch ${r.patch}`))].join(", ")}.
+        reference for {carClass}{patches.length ? `, ${patches.join(", ")}` : ""}.
       </p>
     </>
   );
 }
 
 export default function BenchmarksPage() {
-  const { data, error } = useApi<Benchmarks>("/benchmarks");
+  const { data, error, reload } = useApi<Benchmarks>("/benchmarks");
   const colors = useTierColors();
   const [params, setParams] = useSearchParams();
   const metric: Metric = params.get("metric") === "pace" ? "pace" : "best";
@@ -373,14 +498,20 @@ export default function BenchmarksPage() {
     const refs = new Map(data.references.map((r) => [r.id, r]));
     const matched = data.driven.filter((d) => d.reference_id != null);
     const mine = new Map(matched.map((d) => [d.reference_id as number, d]));
-    const classes = [...new Set(data.references.map((r) => r.car_class))];
-    return { refs, matched, mine, classes, unmatched: data.driven.filter((d) => d.reference_id == null) };
+    const classes = [...new Set(data.references.map((r) => r.car_class))].sort(
+      (a, b) => CLASS_ORDER.indexOf(a) - CLASS_ORDER.indexOf(b) || a.localeCompare(b),
+    );
+    const driven = new Map<string, number>();
+    for (const d of matched) driven.set(d.car_class, (driven.get(d.car_class) ?? 0) + d.sessions.length);
+    const mostDriven = [...driven].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const initialClass = mostDriven ?? (classes.includes("GT3") ? "GT3" : classes[0]);
+    return { refs, matched, mine, classes, initialClass, unmatched: data.driven.filter((d) => d.reference_id == null) };
   }, [data]);
 
   if (error) return <ErrorBlock message={error} />;
   if (!data || !view) return <LoadingBlock height={480} />;
 
-  const { refs, matched, mine, classes, unmatched } = view;
+  const { refs, matched, mine, classes, initialClass, unmatched } = view;
   const placed = matched.filter((d) => d[metric].pct != null);
   const top = [...placed].sort((a, b) => (a[metric].pct ?? 0) - (b[metric].pct ?? 0))[0];
   const avg = placed.length ? placed.reduce((n, d) => n + (d[metric].pct ?? 0), 0) / placed.length : null;
@@ -390,12 +521,14 @@ export default function BenchmarksPage() {
   return (
     <>
       <PageTitle eyebrow={`Pace benchmarks · ${classes.join(", ")}`} title="Where you stand">
-        {matched.length > 0 && <MetricToggle value={metric} onChange={setMetric} />}
+        {matched.length > 0 && (
+          <PillToggle label="Lap to benchmark" pill="metric-pill" options={METRICS} value={metric} onChange={setMetric} />
+        )}
       </PageTitle>
 
       {matched.length > 0 && (
         <div className="mb-10 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile index={0} label="Circuits benchmarked" value={<span className="num">{matched.length}</span>} hint={`of ${data.references.length} references`} />
+          <StatTile index={0} label="Circuits benchmarked" value={<span className="num">{matched.length}</span>} hint={`${data.references.length} references, ${classes.length} classes`} />
           <StatTile
             index={1}
             label="Strongest circuit"
@@ -422,7 +555,16 @@ export default function BenchmarksPage() {
       {matched.length > 0 ? (
         <div className="space-y-6">
           {matched.map((d, i) => (
-            <DrivenCard key={d.track + d.car_class} tiers={data.tiers} driven={d} reference={refs.get(d.reference_id as number)!} metric={metric} index={i} />
+            <DrivenCard
+              key={d.track + d.car_class}
+              tiers={data.tiers}
+              driven={d}
+              reference={refs.get(d.reference_id as number)!}
+              references={data.references}
+              metric={metric}
+              index={i}
+              onChanged={reload}
+            />
           ))}
         </div>
       ) : (
@@ -433,10 +575,17 @@ export default function BenchmarksPage() {
           </p>
         </div>
       )}
-      {unmatched.length > 0 && <Unmatched items={unmatched} />}
+      {unmatched.length > 0 && <Unmatched items={unmatched} references={data.references} onChanged={reload} />}
 
       <div className="mt-12">
-        <ReferenceTable tiers={data.tiers} references={data.references} mine={mine} metric={metric} />
+        <ReferenceTable
+          tiers={data.tiers}
+          references={data.references}
+          mine={mine}
+          metric={metric}
+          classes={classes}
+          initialClass={initialClass}
+        />
       </div>
     </>
   );

@@ -10,6 +10,8 @@ const SessionPage = lazy(() => import("./pages/SessionPage"));
 const ComparePage = lazy(() => import("./pages/ComparePage"));
 const ProgressPage = lazy(() => import("./pages/ProgressPage"));
 const BenchmarksPage = lazy(() => import("./pages/BenchmarksPage"));
+const LabPage = lazy(() => import("./pages/LabPage"));
+const OpponentsPage = lazy(() => import("./pages/OpponentsPage"));
 
 function NavItem({ to, children }: { to: string; children: string }) {
   return (
@@ -52,6 +54,8 @@ export default function App() {
             <NavItem to="/compare">Compare</NavItem>
             <NavItem to="/progress">Progress</NavItem>
             <NavItem to="/benchmarks">Benchmarks</NavItem>
+            <NavItem to="/opponents">Opponents</NavItem>
+            <NavItem to="/lab">Lab</NavItem>
           </nav>
           <ThemeToggle />
         </div>
@@ -72,6 +76,8 @@ export default function App() {
               <Route path="/compare" element={<ComparePage />} />
               <Route path="/progress" element={<ProgressPage />} />
               <Route path="/benchmarks" element={<BenchmarksPage />} />
+              <Route path="/lab" element={<LabPage />} />
+              <Route path="/opponents" element={<OpponentsPage />} />
             </Routes>
           </Suspense>
         </motion.main>

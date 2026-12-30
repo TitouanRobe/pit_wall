@@ -36,6 +36,48 @@ export function TrackOutline({ map, className }: { map: TrackMapData; className?
   );
 }
 
+export type MapMarker = { s: number; tone: "loss" | "signal"; label: string };
+
+export function MarkerMap({ map, markers, className }: { map: TrackMapData; markers: MapMarker[]; className?: string }) {
+  const palette = usePalette();
+  const neon = useNeon();
+  const geo = useMemo(() => geometry(map.x, map.z, 0.08), [map]);
+  return (
+    <svg viewBox={geo.viewBox} className={className} role="img" aria-label="Track map with rule events">
+      <path d={polyline(geo.points)} fill="none" stroke={palette.ink800} strokeWidth={geo.scale * 14} strokeLinejoin="round" />
+      <path d={polyline(geo.points)} fill="none" stroke={palette.lineStrong} strokeWidth={geo.scale * 3} strokeLinejoin="round" />
+      <rect x={geo.points[0][0] - geo.scale * 3} y={geo.points[0][1] - geo.scale * 10} width={geo.scale * 6} height={geo.scale * 20} fill={palette.bone} />
+      {map.corners.map((corner) => {
+        const [x, y] = geo.points[nearestIndex(map.s, corner.s_apex)];
+        return (
+          <text key={corner.index} x={x} y={y - geo.scale * 16} textAnchor="middle" fontSize={geo.scale * 10} fontFamily="Barlow Condensed" fontWeight={700} fill={palette.mute}>
+            {corner.name}
+          </text>
+        );
+      })}
+      {markers.map((m, i) => {
+        const [x, y] = geo.points[nearestIndex(map.s, m.s)];
+        const color = m.tone === "loss" ? palette.loss : palette.signal;
+        return (
+          <circle
+            key={i}
+            cx={x}
+            cy={y}
+            r={geo.scale * (m.tone === "loss" ? 6 : 8)}
+            fill={m.tone === "loss" ? color : "none"}
+            fillOpacity={0.8}
+            stroke={color}
+            strokeWidth={geo.scale * 2}
+            style={neon.shape(color)}
+          >
+            <title>{m.label}</title>
+          </circle>
+        );
+      })}
+    </svg>
+  );
+}
+
 const RATE_WINDOW_M = 40;
 const RATE_THRESHOLD = 0.0004;
 

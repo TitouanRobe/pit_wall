@@ -14,3 +14,6 @@ Le site ne doit surtout pas ressembler à un "site fait par une IA" : pas de gra
 Frontend : React + Vite (TypeScript), Tailwind CSS v4, Mantine (composants), Framer Motion (animations), Nivo pour tous les graphiques utilisés (https://nivo.rocks/)
 Backend : Python, FastAPI.
 BDD : DuckDB et fichier SQLite
+
+# Update
+A chaque action effectuée, mets à jour les features dans FEATURES.md et met à jour HISTORIQUE.md qui contient toutes les fonctionnalités ajoutées du projet 
